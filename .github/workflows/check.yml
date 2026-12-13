@@ -13,6 +13,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Reproduce reviewed bundle patches and exercise drift detection
+        run: |
+          mkdir "$RUNNER_TEMP/base"
+          archive=$(npm pack --silent --ignore-scripts @deepseek-harness-tui/dsh-tui@0.21.1 --pack-destination "$RUNNER_TEMP")
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/base" --strip-components=1
+          node test/generate-ui.mjs "$RUNNER_TEMP/base"
       - name: Test packaged entry point in a clean project
         run: |
           tarball=$(npm pack --silent --pack-destination "$RUNNER_TEMP")
@@ -22,4 +28,5 @@ jobs:
           npm install "$RUNNER_TEMP/$tarball"
           node --input-type=module -e "import { backend } from 'dsh-tui-antigravity'; import assert from 'node:assert/strict'; assert.equal(typeof backend.open, 'function')"
           dir=node_modules/dsh-tui-antigravity
-          for file in dsh-plugin.json cordis.patch.yml LICENSE THIRD-PARTY-NOTICES.md ui/{brand.sh,kernel-shortcuts.sh,bundle.mjs,dsh-tui-0.21.1.patch,kernel-shortcuts-0.21.1.patch}; do test -s "$dir/$file"; done
+          for file in dsh-plugin.json cordis.patch.yml LICENSE THIRD-PARTY-NOTICES.md cli.mjs ui/{inspect.mjs,brand.sh,kernel-shortcuts.sh,bundle.mjs,dsh-tui-0.21.1.patch,kernel-shortcuts-0.21.1.patch}; do test -s "$dir/$file"; done
+          node "$GITHUB_WORKSPACE/test/cli.mjs" "$RUNNER_TEMP/base" "$PWD"
