@@ -1,5 +1,35 @@
 # 开发基线与验收记录
 
+## 维护工具与候选补丁
+
+在源码目录运行以下命令，使用从 npm 解包的干净宿主。输出目录必须尚不存在。参数中的 0.21.1 可换成需要检查的稳定版。
+
+```sh
+work=$(mktemp -d)
+archive=$(npm pack --silent --ignore-scripts @deepseek-harness-tui/dsh-tui@0.21.1 --pack-destination "$work")
+tar -xzf "$work/$archive" -C "$work"
+npm run generate-ui -- "$work/package" "$work/candidate"
+```
+
+生成器以已审核的 0.21.1 补丁为模板，按源码标记定位 bundle，重写文件名和跨文件导入，核对每处上下文，在临时 Git 仓库应用后检查 JS 语法并生成带完整哈希的差异。未找到唯一目标、代码结构改变或多个模块合并时需要人工审查。语法检查无法识别所有运行时变量改名。
+
+- 运行 `node test/generate-ui.mjs "$work/package"` 验证 0.21.1 补丁逐字节一致、文件改名、行偏移、上下文变化和标记重复。
+- 每日检查遇到没有对应补丁的新版本时尝试上传候选文件。现有版本检查仍然生效，不会自动放行或发布。
+- 审查候选补丁后，在本地分支将两份文件放入 `ui/` 并更新 `ui/inspect.mjs` 的版本列表。用 `npm pack` 打包，在独立的 DSH_HOME 中分别运行 `scripts/compat-host.sh backend` 和 `scripts/compat-host.sh ui`，设置 HOST_VERSION 和 PLUGIN_SPEC 为目标版本及候选包绝对路径。检查启动页、快捷切换、删除指引和撤销后的文件哈希。
+- CLI 验收通过打包安装后的可执行入口，覆盖宿主缺失、未适配版本、安装、重复执行、修复、撤销和本地修改保护。旧版 0.20.2 另在隔离 profile 检查了诊断、安装和撤销。
+
+## 进程预热实验（agy 1.5.30）
+
+运行 `node test/bench-prewarm.mjs`。脚本在临时 HOME 使用登录凭据副本，轮换三种顺序各测三次，每次创建独立连接，不发送模型消息。以下为各阶段中位数，单位为毫秒。
+
+| 准备方式 | 准备阶段（含握手） | 随后的 session/new |
+|---|---:|---:|
+| 仅握手 | 91 | 4079 |
+| 握手后等待 5 秒 | 5118 | 2980 |
+| 握手后执行 session/list | 2684 | 86 |
+
+预先列目录可以将等待提前，收益取决于用户何时选择新建。此实验没有改变正式后端。后续应先验证相同账号、目录、启动参数和权限下的一次性连接交接，并测试登录变化、超时、退出清理和并发请求。
+
 ## dsh-tui 0.21.1 与 agy 1.5.30（WSL，dsh 0.3.0-rc.1）
 
 - 用 `npm pack` 生成候选包，在独立 profile 中执行 `scripts/compat-host.sh` 的 backend 和 ui 两项检查。模拟两个账号，测试内核切换和会话删除指引。启用两项补丁后，另用隔离 HOME 在真实 agy 上验证配额查询、设置修改和登录界面。两个真实 Google 账号间的切换仍未实测。
