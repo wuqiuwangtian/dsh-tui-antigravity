@@ -31,7 +31,7 @@ if (process.argv.includes('-p')) {
   console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', num_turns: 0 } }))
   process.exit(0)
 }
-const sessionId = account ? 'fixture-account-' + account : 'fixture-session'
+let sessionId = account ? 'fixture-account-' + account : 'fixture-session'
 const configOptions = process.env.AGY_FIXTURE_CONFIG ? JSON.parse(process.env.AGY_FIXTURE_CONFIG) : undefined
 const send = data => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...data }) + '\n')
 const update = update => send({ method: 'session/update', params: { sessionId, update } })
@@ -66,6 +66,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       break
     case 'session/load': send({ id, result: { sessionId, ...(configOptions ? { configOptions } : {}) } }); break
     case 'session/new':
+      if (process.env.AGY_FIXTURE_FRESH_ID) sessionId = 'fresh-session'
       if (process.env.AGY_FIXTURE_SIGNIN || (identities && !account)) { send({ id, error: { code: -32000, message: 'Authentication required' } }); break }
       send({ id, result: { sessionId, ...(configOptions ? { configOptions } : {}) } }); break
     case 'session/set_config_option': {

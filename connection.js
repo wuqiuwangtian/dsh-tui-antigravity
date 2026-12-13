@@ -36,6 +36,15 @@ export async function connect(cwd, handlers = {}, directories = [], agent, optio
   child.stdin.on('error', error => connection.close(error))
   const exited = new Promise(resolve => child.once('close', resolve))
   let closing
+  let disconnected = false
+  connection.closed.then(() => { disconnected = true }, () => { disconnected = true })
+  function setReferenced(active) {
+    for (const handle of [child, child.stdin, child.stdout]) {
+      if (active) handle.ref()
+      else handle.unref()
+    }
+  }
+  const alive = () => !closing && !disconnected && child.exitCode === null && child.signalCode === null
   function close() {
     if (!closing) {
       connection.close()
@@ -59,7 +68,7 @@ export async function connect(cwd, handlers = {}, directories = [], agent, optio
   try {
     const hello = await request('initialize', { protocolVersion: 1, clientCapabilities: handlers.elicit ? { elicitation: { form: {} } } : {} }, { signal: AbortSignal.timeout(20000) })
     if (hello.protocolVersion !== 1) throw new Error('Unsupported ACP protocol version')
-    return { hello, request, notify: (m, p) => connection.agent.notify(m, p), close, closed: connection.closed }
+    return { hello, request, alive, setReferenced, notify: (m, p) => connection.agent.notify(m, p), close, closed: connection.closed }
   } catch (error) {
     await close()
     throw error

@@ -14,6 +14,7 @@ import { formatDiffText, isNewFileDiff, toToolFileDiff } from './diff.js'
 import { localTranscriptImage, markdownImages, transcriptImage } from './images.js'
 import { Panels } from './panels.js'
 import { readReport, reports } from './reports.js'
+import { discardWarm } from './prewarm.js'
 import { googleLogin } from './login.js'
 import { connect, normalizeWorkspaceCwd } from './connection.js'
 
@@ -154,11 +155,15 @@ export class Session {
   }
 
   connectAgent(directories = this.directories, receive = u => this.update(u), skipPermissions = this.skipPermissions) {
-    return connect(this.cwd, {
+    return connect(this.cwd, this.agentHandlers(receive), directories, this.agent, { skipPermissions })
+  }
+
+  agentHandlers(receive = u => this.update(u)) {
+    return {
       update: p => { if (!this.id || this.id === p.sessionId) receive(p.update) },
       elicit: (p, signal) => this.elicit(p, signal),
       permission: (p, signal) => this.permission(p, signal),
-    }, directories, this.agent, { skipPermissions })
+    }
   }
 
   watchConnection(rpc) {
@@ -248,6 +253,7 @@ export class Session {
     this.localAction = action
     this.clearReports()
     try {
+      discardWarm()
       if (!await googleLogin(this.cwd, this.panels, action.signal)) return
       // A first login has no native conversation ID yet. /new lets the
       // host acquire the real session lock instead of reusing a stand-in.

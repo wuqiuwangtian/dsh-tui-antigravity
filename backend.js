@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { connect, executable, normalizeWorkspaceCwd } from './connection.js'
+import { catalogLease, contextKey, takeWarm } from './prewarm.js'
 import { createPrefs } from './prefs.js'
 import { chooseWorkspace } from './workspace-choice.js'
 import { Session } from './session.js'
@@ -70,17 +71,19 @@ async function findSession(rpc, id, cwd) {
 async function list(scope = {}, onPartial) {
   const requested = resolve(scope.cwd ?? process.cwd())
   const spawnCwd = isDirectory(requested) ? requested : process.cwd()
-  const rpc = await connect(spawnCwd)
+  const lease = catalogLease(spawnCwd)
+  const rpc = lease.rpc ?? await connect(spawnCwd, lease.handlers)
+  let completed = false
   try {
     const rows = []
     for await (const page of catalogPages(rpc, scope.allProjects ? undefined : requested)) {
       for (const item of page) rows.push(summary(item))
       onPartial?.([...rows])
     }
+    completed = true
     return rows
   } finally {
-    // This read-only child has no session locks. Signal it now, reap it in the background.
-    void rpc.close()
+    lease.release(rpc, completed)
   }
 }
 
@@ -88,15 +91,25 @@ function workspaceSession(dir, agent, prefs) {
   return new Session(dir, { agent, stageAgent: name => nextAgents.set(dir, name), prefs })
 }
 
+function claimCatalog(session) {
+  const eligible = !session.skipPermissions && !session.agent && !session.directories.length
+  const entry = takeWarm(eligible ? contextKey(session.cwd) : undefined)
+  if (!entry) return
+  Object.assign(entry.handlers, session.agentHandlers())
+  return entry
+}
+
 async function resume(target, dir, prefs) {
   const spawnDir = isDirectory(dir) ? dir : process.cwd()
   const session = workspaceSession(spawnDir, undefined, prefs)
   let rpc
   try {
-    rpc = await session.connectAgent()
+    const warm = claimCatalog(session)
+    rpc = warm?.rpc ?? await session.connectAgent()
     // agy may acknowledge a load for a nonexistent ID. Check the live catalog on the
     // same authenticated connection that will replay history.
     const row = await findSession(rpc, target.sessionId, target.cwd ? spawnDir : undefined)
+    if (warm && warm.key !== contextKey(spawnDir)) throw Error('账号或工作区配置已变化，请重新打开会话。')
     if (!row) throw new Error('Cannot locate this session in the native Antigravity catalog.')
     if (!isDirectory(row.cwd)) {
       void rpc.close()
@@ -172,7 +185,7 @@ export const backend = {
     const dir = resolve(target.cwd)
     const agent = nextAgents.get(dir)
     const session = workspaceSession(dir, agent, prefs)
-    await session.open(target)
+    await session.open(target, claimCatalog(session)?.rpc)
     if (!session.needsLogin && agent && nextAgents.get(dir) === agent) nextAgents.delete(dir)
     return session
   },

@@ -1,5 +1,6 @@
 """Opt-in WSL regression using an isolated DSH_HOME, installed Codex and a mock agy."""
 
+import json
 import os
 import tempfile
 import time
@@ -20,6 +21,13 @@ with tempfile.TemporaryDirectory() as home:
         ANTIGRAVITY_EXECUTABLE=str(fixture),
         DSH_TUI_IMAGE_PROTOCOL="none",
     )
+    trace = Path(home) / "calls.jsonl"
+    prewarm = env.get("DSH_AGY_PREWARM") == "1"
+    if prewarm:
+        token = Path(home) / ".gemini/antigravity-cli/antigravity-oauth-token"
+        token.parent.mkdir(parents=True)
+        token.write_text("fixture")
+        env.update(AGY_FIXTURE_RPC_LOG=str(trace), AGY_FIXTURE_FRESH_ID="1")
     for key in [
         "CODEX_HOME",
         "AGENTS_HOME",
@@ -83,5 +91,23 @@ with tempfile.TemporaryDirectory() as home:
         wait("/resume, select")
         print("PASS native delete guide", flush=True)
         assert "Delete session" not in "\n".join(screen.display)
+        if prewarm:
+            send("\r")
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                calls = [json.loads(row) for row in trace.read_text().splitlines(keepends=True) if row.endswith("\n")]
+                loads = [c for c in calls if c["method"] == "session/load"]
+                if loads:
+                    listings = [c for c in calls if c["method"] == "session/list"]
+                    assert len(listings) >= 3
+                    assert loads[-1]["pid"] == listings[-1]["pid"] == listings[-2]["pid"]
+                    print("PASS catalog to resume handoff", flush=True)
+                    break
+                try:
+                    stream.feed(ch.read_nonblocking(65536, timeout=0.15))
+                except pexpect.TIMEOUT:
+                    pass
+            else:
+                raise AssertionError("Missing warm session/load")
     finally:
         ch.close(force=True)

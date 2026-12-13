@@ -12,6 +12,7 @@
     "team.js",
     "session.js",
     "connection.js",
+    "prewarm.js",
     "dsh-plugin.json",
     "cordis.patch.yml",
     "reports.js",

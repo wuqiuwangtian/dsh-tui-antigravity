@@ -39,7 +39,11 @@ case "$1" in
     if [[ -f "$plugin/ui/kernel-shortcuts.sh" ]]; then
       shortcuts
       shortcuts
-      python "$repo/test/kernel_pty.py"
+      if [[ -f "$plugin/prewarm.js" ]]; then
+        DSH_AGY_PREWARM=1 python "$repo/test/kernel_pty.py"
+      else
+        python "$repo/test/kernel_pty.py"
+      fi
       brand remove
       shortcuts remove
       snapshot >"$sandbox/after"
