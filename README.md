@@ -33,6 +33,26 @@ dsh-tui --backend antigravity
 - **边访谈边做计划**：输入 `/plan /grill-me 为新用户设计欢迎页`。agy 会提问并根据回答生成待审阅的计划。访谈中可以选推荐项，也可以填写自己的答案。
 - **查原生命令**：`/agy commands` 列出当前会话可用的命令。宿主有同名命令时，可用 `/agy hooks` 等形式指定 agy。长报告在末尾显示翻页命令。
 
+## 诊断与管理 UI 补丁
+
+当前源码提供维护命令，已发布的 npm 0.1.1 尚未包含它。在源码目录运行 `node cli.mjs doctor`，也可以在任意目录调用已安装的源码版插件。
+
+```sh
+tool="${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui/node_modules/dsh-tui-antigravity/cli.mjs"
+node "$tool" doctor
+node "$tool" doctor --json
+```
+
+诊断会检查插件、dsh-tui、Git、agy 版本与 ACP 命令入口，以及两项补丁状态。不会发送对话或测试 Google 登录。可选补丁未安装时仍可通过。工具缺失、版本未适配或文件无法识别时返回非零退出码。
+
+退出 dsh-tui 后选用以下操作。只想启用其中一项时，使用下文的独立脚本。
+
+| 命令 | 作用 |
+|---|---|
+| `node "$tool" install-ui` | 启用启动页和快捷命令 |
+| `node "$tool" repair` | 宿主重装后重新启用两项，保留已安装项，不覆盖无法识别的文件 |
+| `node "$tool" uninstall-ui` | 撤销两项补丁，保留后端和会话 |
+
 ## 启用配套启动页
 
 退出 dsh-tui 后，在 WSL 中运行以下命令。需要 Git。脚本把配色、像素标题和吉祥物应用到当前 profile 的宿主；品牌设置选择「跟随后端」即可看到效果。

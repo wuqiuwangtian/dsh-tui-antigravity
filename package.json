@@ -29,10 +29,12 @@
     "ui",
     "THIRD-PARTY-NOTICES.md",
     "docs/usage.md",
-    "docs/verification.md"
+    "docs/verification.md",
+    "cli.mjs"
   ],
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "generate-ui": "node scripts/generate-ui.mjs"
   },
   "dsh": {
     "bundle": {
@@ -53,5 +55,8 @@
   "description": "Antigravity CLI backend and optional pixel-art branding for dsh-tui",
   "publishConfig": {
     "access": "public"
+  },
+  "bin": {
+    "dsh-tui-antigravity": "cli.mjs"
   }
 }
