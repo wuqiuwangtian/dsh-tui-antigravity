@@ -4,6 +4,9 @@ set -eu
 ui=$(realpath "$(dirname "$0")")
 host="${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui/node_modules/@deepseek-harness-tui/dsh-tui"
 cd "$host"
+if [ "$(node -p "require('./package.json').version")" != 0.20.2 ]; then
+  exec node "$ui/bundle.mjs" dsh-tui "${1:-install}"
+fi
 node -e "const p=require('./package.json'); if(p.name !== '@deepseek-harness-tui/dsh-tui' || p.version !== '0.20.2') throw Error('Requires dsh-tui 0.20.2')"
 base="$ui/dsh-tui-0.20.2.patch"
 portrait="$ui/portrait-pixels.patch"

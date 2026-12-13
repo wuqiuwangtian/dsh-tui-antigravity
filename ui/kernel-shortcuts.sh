@@ -1,8 +1,12 @@
 #!/bin/sh
-# Optional host integration for dsh-tui 0.20.2.
+# Optional host integration.
 set -eu
-patch=$(realpath "$(dirname "$0")/kernel-shortcuts-0.20.2.patch")
+ui=$(realpath "$(dirname "$0")")
+patch="$ui/kernel-shortcuts-0.20.2.patch"
 cd "${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui/node_modules/@deepseek-harness-tui/dsh-tui"
+if [ "$(node -p "require('./package.json').version")" != 0.20.2 ]; then
+  exec node "$ui/bundle.mjs" kernel-shortcuts "${1:-install}"
+fi
 node -e "const p=require('./package.json'); if(p.name !== '@deepseek-harness-tui/dsh-tui' || p.version !== '0.20.2') throw Error('Requires dsh-tui 0.20.2')"
 case "${1:-install}" in
   install)
