@@ -22,4 +22,4 @@ jobs:
           npm install "$RUNNER_TEMP/$tarball"
           node --input-type=module -e "import { backend } from 'dsh-tui-antigravity'; import assert from 'node:assert/strict'; assert.equal(typeof backend.open, 'function')"
           dir=node_modules/dsh-tui-antigravity
-          for file in dsh-plugin.json cordis.patch.yml LICENSE THIRD-PARTY-NOTICES.md; do test -s "$dir/$file"; done
+          for file in dsh-plugin.json cordis.patch.yml LICENSE THIRD-PARTY-NOTICES.md ui/{brand.sh,kernel-shortcuts.sh,bundle.mjs,dsh-tui-0.21.1.patch,kernel-shortcuts-0.21.1.patch}; do test -s "$dir/$file"; done

@@ -28,21 +28,31 @@ case "$1" in
     ;;
   ui)
     cd "$host"
-    files=(lib/types/branding.js lib/types/components/{LogoV2,maidPortrait,splashFonts}.js)
-    sha256sum "${files[@]}" >"$sandbox/before"
-    patches=("$plugin/ui/dsh-tui-0.20.2.patch" "$plugin/ui/portrait-pixels.patch")
-    title="$plugin/ui/title-proportion.patch"
-    if [[ -f "$title" ]]; then patches+=("$title"); fi
-    # Probe candidate host files only. Production keeps its explicit version gate.
-    shortcut="$plugin/ui/kernel-shortcuts-0.20.2.patch"
-    # Published versions before shortcut support carry only the branding patches.
-    if [[ -f "$shortcut" ]]; then patches+=("$shortcut"); fi
-    for patch in "${patches[@]}"; do git apply "$patch"; done
+    snapshot() {
+      find lib assets -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+    }
+    snapshot >"$sandbox/before"
+    brand() { sh "$plugin/ui/brand.sh" "$@"; }
+    shortcuts() { sh "$plugin/ui/kernel-shortcuts.sh" "$@"; }
+    brand
+    brand
+    if [[ -f "$plugin/ui/kernel-shortcuts.sh" ]]; then
+      shortcuts
+      shortcuts
+      python "$repo/test/kernel_pty.py"
+      brand remove
+      shortcuts remove
+      snapshot >"$sandbox/after"
+      cmp "$sandbox/before" "$sandbox/after"
+      shortcuts
+      brand
+      shortcuts remove
+    fi
     python "$repo/test/brand_pty.py" "$repo/test/agent.mjs"
-    for ((i=${#patches[@]}-1; i>=0; --i)); do git apply --reverse "${patches[i]}"; done
-    sha256sum -c "$sandbox/before"
-    test ! -e assets/antigravity/cat.png
-    test ! -e lib/types/components/AntigravityArt.js
+    brand remove
+    brand remove
+    snapshot >"$sandbox/after"
+    cmp "$sandbox/before" "$sandbox/after"
     ;;
   *) exit 2 ;;
 esac

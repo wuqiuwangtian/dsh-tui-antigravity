@@ -6,7 +6,7 @@
 
 ## 安装
 
-首版验收环境为 WSL、dsh-tui 0.20.2、dsh 0.2.2-rc.5 和 agy 1.5.13。先确保当前终端能运行 `dsh-tui`、`dsh`、`pnpm` 和 `agy acp --help`。Node.js 版本遵循 dsh-tui 的要求。首次使用 dsh-tui，请先单独启动一次，完成宿主初始化后退出。
+当前源码在 WSL、dsh-tui 0.21.1、dsh 0.3.0-rc.1 和 agy 1.5.30 上验收。先确保当前终端能运行 `dsh-tui`、`dsh`、`pnpm` 和 `agy acp --help`。Node.js 版本遵循 dsh-tui 的要求。首次使用 dsh-tui，请先单独启动一次，完成宿主初始化后退出。
 
 ```sh
 dsh plugin --profile dsh-tui add dsh-tui-antigravity
@@ -43,17 +43,19 @@ sh "$plugin_dir/ui/brand.sh"
 dsh-tui --backend antigravity
 ```
 
-UI 补丁适配 dsh-tui 0.20.2。其他版本可先使用默认界面。重装同一版宿主后可重新应用；升级宿主前建议先撤销补丁。
+源码版 UI 补丁支持 dsh-tui 0.20.2 和 0.21.1。npm 0.1.1 的启动页仅支持 0.20.2。其他版本可先使用默认界面。重装同一版宿主后可重新应用；升级宿主前建议先撤销补丁。
 
 ## 内核快捷切换与会话删除指引
 
-当前开发版包含一份适用于 dsh-tui 0.20.2 的可选补丁。安装当前源码版插件后，可单独启用这两项交互（独立于启动页配色）。在 WSL 中运行以下命令，然后重新打开 dsh-tui。
+快捷命令补丁支持 dsh-tui 0.20.2 和 0.21.1。安装当前源码版插件后，可单独启用这两项交互（独立于启动页配色）。在 WSL 中运行以下命令，然后重新打开 dsh-tui。
 
 ```sh
 sh "${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui/node_modules/dsh-tui-antigravity/ui/kernel-shortcuts.sh"
 ```
 
 在启动页或聊天框输入 `/ant`，选中 `/antigravity` 后按 Tab 补全、回车切换。也可直接输入 `/Antigravity`。在 Antigravity 中，`/agy` 打开功能面板。在 `/resume` 的会话列表中选中一条对话并按 Ctrl+D，可查看官方 agy 的删除步骤。撤销宿主补丁时，给上面的脚本加 `remove` 参数。
+
+在 0.21.1 上，两个脚本会先在临时副本中撤销已识别的补丁并核对原始文件。如果版本或文件内容不匹配，脚本会在写入前停止。可先通过 `/kernel` 或 `dsh-tui --backend antigravity` 使用后端。请保留其他本地修改，避免手动绕过校验。
 
 ## 卸载
 
@@ -79,10 +81,13 @@ dsh plugin --profile dsh-tui remove dsh-tui-antigravity
 
 | 组件 | 已验证版本 | 验证范围 |
 | --- | --- | --- |
+| dsh-tui 后端 | 0.21.1 | WSL、dsh 0.3.0-rc.1，使用打包安装的插件验证模拟账号切换 |
+| 可选启动页与快捷命令 | 0.21.1 | 80×24 和 144×52 字符回退、双向切换、Ctrl+D 指引、两种顺序撤销 |
+| agy | 1.5.30 | 真实对话、历史恢复、插入消息被拒后的队列顺序，见[验收记录](docs/verification.md) |
 | dsh-tui 后端 | 0.20.2 | WSL 真实对话、配额、审批、历史恢复 |
 | 可选启动页 | 0.20.2 | 图片与字符回退、80×24 布局及补丁撤销 |
 | 可选快捷命令补丁 | 0.20.2 | Tab 补全、与 Codex 双向切换、会话删除指引及补丁撤销 |
 | agy | 1.5.14 | 实测配额查询与缓存、配置编辑、原生访谈和计划产物；[逐项验收记录](docs/verification.md) |
 | agy | 1.5.13 | ACP、登录、模型、配额与原生会话；详细边界见使用手册 |
 
-[上游兼容检查](https://github.com/wuqiuwangtian/dsh-tui-antigravity/actions/workflows/compat.yml) 每天检查 npm 上的 dsh-tui 稳定版和 agy 官方 Linux 版本。新版本在 CI 中分别检查后端、启动页和无账号 ACP 握手；真实账号验收及更新上表由维护者完成。[启动页插件接口讨论](https://github.com/ccch1mneyyy/dsh-TUI/discussions/2069)
+[上游兼容检查](https://github.com/wuqiuwangtian/dsh-tui-antigravity/actions/workflows/compat.yml) 每天检查 npm 上的 dsh-tui 稳定版和 agy 官方 Linux 版本。新版本在 CI 中分别检查后端、可选补丁安装与撤销、无账号 ACP 握手；真实账号验收及更新上表由维护者完成。[启动页插件接口讨论](https://github.com/ccch1mneyyy/dsh-TUI/discussions/2069)

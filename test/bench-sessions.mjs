@@ -54,6 +54,12 @@ try {
     assert.ok(rows.some(row => row.id === id))
     const resumed = await timed('backend.resume', () => backend.open({ kind: 'resume', sessionId: id }, { cwd }))
     try { assert.equal(resumed.ref.sessionId, id) } finally { await resumed.dispose() }
+    // The first session request pays agy's cold-start cost. Measure new
+    // separately so a warm new after list/load isn't compared to backend.create.
+    const cold = await timed('cold.initialize', () => connect(cwd))
+    try {
+      await timed('cold.new', () => cold.request('session/new', { cwd, mcpServers: [] }, { signal: AbortSignal.timeout(30000) }))
+    } finally { await cold.close() }
     const rpc = await timed('native.initialize', () => connect(cwd))
     try {
       const request = (method, params) => rpc.request(method, params, { signal: AbortSignal.timeout(30000) })
