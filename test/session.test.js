@@ -599,6 +599,21 @@ test('steer stays pending until confirmed and Esc interrupt does not deadlock on
   assert.ok(pendingEvents.some(e => e.discarded?.includes('steer-1')))
 })
 
+test('busy steer falls back between earlier and later followups in submission order', async t => {
+  const s = await start(t)
+  await s.submit({ text: 'wait', clientMessageId: 'primary' })
+  const fallback = observe(s, 'notice', e => e.level === 'info')
+  await s.submit({ text: 'before', clientMessageId: 'before' }, 'followup')
+  await s.submit({ text: 'steer-fail', clientMessageId: 'steer' }, 'steer')
+  await s.submit({ text: 'after', clientMessageId: 'after' }, 'followup')
+  await fallback
+  const done = observe(s, 'turn.end', e => e.turn === 4)
+  await s.cancel('user')
+  await done
+  assert.deepEqual((await s.history()).filter(e => e.type === 'user.message').map(e => e.id),
+    ['primary', 'before', 'steer', 'after'])
+})
+
 test('user cancel preserves an unclaimed steer as the next turn, and a failed steer falls back to the queue', async t => {
   const s = await start(t)
   await s.submit({ text: 'wait', clientMessageId: 't1' })

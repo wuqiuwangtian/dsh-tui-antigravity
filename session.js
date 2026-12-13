@@ -79,6 +79,7 @@ export class Session {
     this.replyImages = []
     this.replyImagePaths = new Set()
     this.queue = []
+    this.queueOrder = 0
     this.directories = []
     this.steered = new Map()
     this.steers = new Set()
@@ -943,7 +944,7 @@ export class Session {
       const prevDispatch = this.steerDispatch
       let releaseDispatch
       this.steerDispatch = new Promise(resolve => { releaseDispatch = resolve })
-      const entry = { input, blocks, rpcSent: false, handedOff: false, claimed: false, settled: false }
+      const entry = { input, order: ++this.queueOrder, blocks, rpcSent: false, handedOff: false, claimed: false, settled: false }
       this.steered.set(id, entry)
       this.steerQueue.push(entry)
       this.pending({})
@@ -958,13 +959,13 @@ export class Session {
     }
     if (this.active && this.status !== 'idle' && this.status !== 'disposed') {
       if (placement === 'now') {
-        this.queue.unshift({ input })
+        this.queue.unshift({ input, order: 0 })
         this.pending({})
         if (!this.cancelling) void this.cancel('user')
         return { accepted: true }
       }
       if (placement === 'followup' || placement === 'steer') {
-        this.queue.push({ input })
+        this.queue.push({ input, order: ++this.queueOrder })
         this.pending({})
         return { accepted: true }
       }
@@ -973,6 +974,12 @@ export class Session {
     this.setStatus('running')
     this.active = this.run(input)
     return { accepted: true }
+  }
+  // A busy ACP peer may reject a steer after later followups were queued.
+  // Preserve submission order even for out-of-order replies. "now" stays first.
+  requeueSteer({ input, order }) {
+    const index = this.queue.findIndex(item => item.order > order)
+    this.queue.splice(index < 0 ? this.queue.length : index, 0, { input, order })
   }
   nextSentSteer(afterOwner) {
     const start = afterOwner === 'primary' ? 0 : this.steerQueue.indexOf(afterOwner) + 1
@@ -1035,7 +1042,7 @@ export class Session {
         this.steered.delete(id)
         if (!this.disposing) {
           if (this.cancelCause === 'user') {
-            this.queue.push({ input })
+            this.requeueSteer(entry)
             this.pending({})
           } else this.pending({ discarded: [id] })
         }
@@ -1090,7 +1097,7 @@ export class Session {
         if (this.disposing) return
         if (this.cancelling) {
           if (this.cancelCause === 'user') {
-            this.queue.push({ input })
+            this.requeueSteer(entry)
             this.pending({})
           } else this.pending({ discarded: [id] })
         } else {
@@ -1104,12 +1111,12 @@ export class Session {
       if (this.disposing) return
       if (this.cancelling) {
         if (this.cancelCause === 'user') {
-          this.queue.push({ input })
+          this.requeueSteer(entry)
           this.pending({})
         } else this.pending({ discarded: [id] })
         return
       }
-      this.queue.push({ input })
+      this.requeueSteer(entry)
       this.pending({})
       this.emit({ type: 'notice', level: 'info', text: '当前步骤未能立即插入引导，消息已排入下一回合队列。' })
     } finally {
@@ -1141,7 +1148,7 @@ export class Session {
     if (this.disposing) return
     if (this.cancelling) {
       if (this.cancelCause === 'user') {
-        this.queue.unshift(...leftover.map(({ input }) => ({ input })))
+        for (const entry of leftover) this.requeueSteer(entry)
         this.pending({})
       } else {
         this.pending({ discarded: leftover.map(({ input }) => input.clientMessageId) })
