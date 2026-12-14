@@ -13,9 +13,15 @@ const generate = (host, output) => execFileSync(process.execPath, [
 try {
   const original = resolve(process.argv[2])
   generate(original, 'baseline')
+  // Git versions can encode the same binary or hunk headers differently.
+  // Compare every resulting byte, including the portrait, after each patch.
+  const trees = [join(dir, 'reviewed'), join(dir, 'generated')]
+  for (const tree of trees) cpSync(join(original, 'lib/bundle'), join(tree, 'lib/bundle'), { recursive: true })
   for (const name of ['dsh-tui', 'kernel-shortcuts']) {
     const file = name + '-0.21.1.patch'
-    assert.deepEqual(readFileSync(join(dir, 'baseline', file)), readFileSync(join(repo, 'ui', file)))
+    execFileSync('git', ['apply', join(repo, 'ui', file)], { cwd: trees[0] })
+    execFileSync('git', ['apply', join(dir, 'baseline', file)], { cwd: trees[1] })
+    execFileSync('diff', ['-qr', ...trees])
   }
   const copy = join(dir, 'fixture')
   cpSync(join(original, 'lib/bundle'), join(copy, 'lib/bundle'), { recursive: true })
@@ -35,7 +41,7 @@ try {
   assert.throws(() => generate(copy, 'drift'), /missing or ambiguous context/)
   writeFileSync(join(chunks, 'duplicate.js'), code)
   assert.throws(() => generate(copy, 'ambiguous'), /expected one chunk/)
-  console.log('PASS deterministic generation, renamed chunk, changed and ambiguous anchors')
+  console.log('PASS identical patched trees, renamed chunk, changed and ambiguous anchors')
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }
