@@ -16,6 +16,8 @@ host="$modules/@deepseek-harness-tui/dsh-tui"
 mkdir -p "$sandbox/bin"
 ln -s "$host/bin/dsh-tui.js" "$sandbox/bin/dsh-tui"
 export PATH="$sandbox/bin:$PATH"
+# The launcher can flush child caches after pexpect closes each temporary HOME.
+export NODE_COMPILE_CACHE="$sandbox/compile-cache"
 case "$1" in
   backend)
     checks="${COMPAT_TEST_ROOT:-$repo}/test"
