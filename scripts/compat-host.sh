@@ -41,6 +41,9 @@ case "$1" in
       shortcuts
       if [[ -f "$plugin/prewarm.js" ]]; then
         DSH_AGY_PREWARM=1 python "$repo/test/kernel_pty.py"
+        if grep -q 'function prepareNext' "$plugin/prewarm.js"; then
+          DSH_AGY_PREWARM=active python "$repo/test/kernel_pty.py"
+        fi
       else
         python "$repo/test/kernel_pty.py"
       fi

@@ -50,6 +50,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   switch (method) {
     case 'initialize': send({ id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } }); break
     case 'session/list':
+      if (process.env.AGY_FIXTURE_HANG_LIST) break
       if (process.env.AGY_FIXTURE_WORKSPACE) {
         if (process.env.AGY_FIXTURE_STRICT_LIST && params?.cwd && params.cwd !== process.env.AGY_FIXTURE_WORKSPACE) {
           send({ id, result: { sessions: [] } })

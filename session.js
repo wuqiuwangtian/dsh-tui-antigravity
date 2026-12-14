@@ -14,7 +14,7 @@ import { formatDiffText, isNewFileDiff, toToolFileDiff } from './diff.js'
 import { localTranscriptImage, markdownImages, transcriptImage } from './images.js'
 import { Panels } from './panels.js'
 import { readReport, reports } from './reports.js'
-import { discardWarm } from './prewarm.js'
+import { discardWarm, prepareNext, retireSession } from './prewarm.js'
 import { googleLogin } from './login.js'
 import { connect, normalizeWorkspaceCwd } from './connection.js'
 
@@ -144,6 +144,7 @@ export class Session {
       this.setStatus('idle')
       if (!loading) this.openingEvents = this.events.slice()
       this.watchConnection(this.rpc)
+      prepareNext(this)
     } catch (error) {
       await this.rpc.close()
       if (error.code === -32000 || /unauthenticated|authentication required/i.test(error.message)) {
@@ -169,6 +170,7 @@ export class Session {
   watchConnection(rpc) {
     rpc.closed.then(() => {
       if (this.rpc !== rpc) return
+      retireSession(this)
       this.clearReports()
       this.localAction?.abort()
       this.panels.close()
@@ -202,6 +204,7 @@ export class Session {
       effort: this.option('thought_level')?.currentValue ?? this.prefs?.read().effort,
       mode: options.mode ?? (nextSkipPermissions ? FULL_ACCESS_MODE : this.option('mode')?.currentValue ?? this.prefs?.read().mode),
     }
+    retireSession(this)
     const next = await this.connectAgent(directories, u => {
       if (attached) this.update(u)
       else if (u.sessionUpdate === 'available_commands_update') catalog = u
@@ -253,6 +256,7 @@ export class Session {
     this.localAction = action
     this.clearReports()
     try {
+      retireSession(this)
       discardWarm()
       if (!await googleLogin(this.cwd, this.panels, action.signal)) return
       // A first login has no native conversation ID yet. /new lets the
@@ -589,6 +593,7 @@ export class Session {
         }
         this.baseMode = FULL_ACCESS_MODE
         this.prefs?.write({ mode: FULL_ACCESS_MODE })
+        prepareNext(this)
         this.emit({ type: 'mode.changed', modeId: FULL_ACCESS_MODE })
         return
       }
@@ -600,6 +605,7 @@ export class Session {
           this.baseMode = actual
           this.prefs?.write({ mode: actual })
         }
+        prepareNext(this)
         this.emit({ type: 'mode.changed', modeId: actual })
         return
       }
@@ -622,6 +628,8 @@ export class Session {
         this.baseMode = actual
         this.prefs?.write({ mode: actual })
       }
+      if (actual === 'plan') retireSession(this)
+      else prepareNext(this)
       this.emit({ type: 'mode.changed', modeId: actual })
     }
   }
@@ -1262,6 +1270,7 @@ export class Session {
   }
   async dispose() {
     this.disposing = true
+    retireSession(this)
     this.turnAbort?.abort()
     this.notifyDispose?.()
     this.clearReports()

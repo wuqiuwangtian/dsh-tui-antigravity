@@ -66,7 +66,7 @@ export async function connect(cwd, handlers = {}, directories = [], agent, optio
     } finally { signal?.removeEventListener('abort', abort) }
   }
   try {
-    const hello = await request('initialize', { protocolVersion: 1, clientCapabilities: handlers.elicit ? { elicitation: { form: {} } } : {} }, { signal: AbortSignal.timeout(20000) })
+    const hello = await request('initialize', { protocolVersion: 1, clientCapabilities: handlers.elicit ? { elicitation: { form: {} } } : {} }, { signal: options.signal ?? AbortSignal.timeout(20000) })
     if (hello.protocolVersion !== 1) throw new Error('Unsupported ACP protocol version')
     return { hello, request, alive, setReferenced, notify: (m, p) => connection.agent.notify(m, p), close, closed: connection.closed }
   } catch (error) {

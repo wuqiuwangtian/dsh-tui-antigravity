@@ -56,6 +56,7 @@ export function filePrefs(dir, debug = () => {}) {
     }
   }
   return {
+    profile: dir,
     read,
     write(patch) {
       const clearLegacy = Object.hasOwn(patch, 'lastSession') && !patch.lastSession

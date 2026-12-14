@@ -22,7 +22,15 @@ with tempfile.TemporaryDirectory() as home:
         DSH_TUI_IMAGE_PROTOCOL="none",
     )
     trace = Path(home) / "calls.jsonl"
-    prewarm = env.get("DSH_AGY_PREWARM") == "1"
+    active = env.get("DSH_AGY_PREWARM") == "active"
+    prewarm = active or env.get("DSH_AGY_PREWARM") == "1"
+    if active:
+        prefs = Path(home) / ".dsh-tui/backends/antigravity/prefs.json"
+        prefs.parent.mkdir(parents=True)
+        prefs.write_text('{"mode":"full-access"}')
+        env["AGY_FIXTURE_CONFIG"] = json.dumps([
+            {"id": "mode", "currentValue": "default", "options": [{"value": "default", "name": "Default"}]}
+        ])
     if prewarm:
         token = Path(home) / ".gemini/antigravity-cli/antigravity-oauth-token"
         token.parent.mkdir(parents=True)
@@ -64,6 +72,23 @@ with tempfile.TemporaryDirectory() as home:
         ch.send(s)
         time.sleep(0.3)
 
+    def read_calls():
+        if not trace.exists():
+            return []
+        return [json.loads(row) for row in trace.read_text().splitlines(keepends=True) if row.endswith("\n")]
+
+    def wait_call(method, start, full=False):
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            for call in read_calls()[start:]:
+                if call["method"] == method and (not full or call["skipPermissions"]):
+                    return call
+            try:
+                stream.feed(ch.read_nonblocking(65536, timeout=0.15))
+            except pexpect.TIMEOUT:
+                pass
+        raise AssertionError(f"Missing {method}: {read_calls()}")
+
     try:
         wait("Say something")
         send("/ant")
@@ -78,10 +103,19 @@ with tempfile.TemporaryDirectory() as home:
         send("\r")
         wait("Kernel · Codex")
         print("PASS reverse switch", flush=True)
+        start = len(read_calls())
         send("/Antigravity")
         send("\r")
         wait("Kernel · Antigravity")
         print("PASS mixed-case forward switch", flush=True)
+        if active:
+            probe = wait_call("session/list", start, full=True)
+            start = len(read_calls())
+            send("/new")
+            send("\r")
+            creation = wait_call("session/new", start)
+            assert creation["skipPermissions"] and probe["pid"] == creation["pid"], read_calls()
+            print("PASS active full-access /new handoff", flush=True)
         send("/resume")
         send("\r")
         wait("fixture")
@@ -93,21 +127,10 @@ with tempfile.TemporaryDirectory() as home:
         assert "Delete session" not in "\n".join(screen.display)
         if prewarm:
             send("\r")
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline:
-                calls = [json.loads(row) for row in trace.read_text().splitlines(keepends=True) if row.endswith("\n")]
-                loads = [c for c in calls if c["method"] == "session/load"]
-                if loads:
-                    listings = [c for c in calls if c["method"] == "session/list"]
-                    assert len(listings) >= 3
-                    assert loads[-1]["pid"] == listings[-1]["pid"] == listings[-2]["pid"]
-                    print("PASS catalog to resume handoff", flush=True)
-                    break
-                try:
-                    stream.feed(ch.read_nonblocking(65536, timeout=0.15))
-                except pexpect.TIMEOUT:
-                    pass
-            else:
-                raise AssertionError("Missing warm session/load")
+            load = wait_call("session/load", 0)
+            listings = [c for c in read_calls() if c["method"] == "session/list" and c["pid"] == load["pid"]]
+            assert len(listings) >= 3, read_calls()
+            assert load["skipPermissions"] == active
+            print("PASS catalog to resume handoff", flush=True)
     finally:
         ch.close(force=True)

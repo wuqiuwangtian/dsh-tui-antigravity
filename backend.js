@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { connect, executable, normalizeWorkspaceCwd } from './connection.js'
-import { catalogLease, contextKey, takeWarm } from './prewarm.js'
+import { catalogLease, sessionKey, takeWarm } from './prewarm.js'
 import { createPrefs } from './prefs.js'
 import { chooseWorkspace } from './workspace-choice.js'
 import { Session } from './session.js'
@@ -72,7 +72,7 @@ async function list(scope = {}, onPartial) {
   const requested = resolve(scope.cwd ?? process.cwd())
   const spawnCwd = isDirectory(requested) ? requested : process.cwd()
   const lease = catalogLease(spawnCwd)
-  const rpc = lease.rpc ?? await connect(spawnCwd, lease.handlers)
+  const rpc = lease.rpc ?? await connect(spawnCwd, lease.handlers, [], undefined, { skipPermissions: lease.skipPermissions })
   let completed = false
   try {
     const rows = []
@@ -92,8 +92,7 @@ function workspaceSession(dir, agent, prefs) {
 }
 
 function claimCatalog(session) {
-  const eligible = !session.skipPermissions && !session.agent && !session.directories.length
-  const entry = takeWarm(eligible ? contextKey(session.cwd) : undefined)
+  const entry = takeWarm(sessionKey(session))
   if (!entry) return
   Object.assign(entry.handlers, session.agentHandlers())
   return entry
@@ -109,7 +108,7 @@ async function resume(target, dir, prefs) {
     // agy may acknowledge a load for a nonexistent ID. Check the live catalog on the
     // same authenticated connection that will replay history.
     const row = await findSession(rpc, target.sessionId, target.cwd ? spawnDir : undefined)
-    if (warm && warm.key !== contextKey(spawnDir)) throw Error('账号或工作区配置已变化，请重新打开会话。')
+    if (warm && warm.key !== sessionKey(session)) throw Error('账号或工作区配置已变化，请重新打开会话。')
     if (!row) throw new Error('Cannot locate this session in the native Antigravity catalog.')
     if (!isDirectory(row.cwd)) {
       void rpc.close()
