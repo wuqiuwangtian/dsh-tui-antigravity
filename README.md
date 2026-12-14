@@ -9,11 +9,15 @@
 v0.2.0 在 WSL、dsh-tui 0.21.1 和 0.21.2、dsh 0.3.0-rc.1 和 agy 1.5.30 上验收。先确保当前终端能运行 `dsh-tui`、`dsh`、`pnpm` 和 `agy acp --help`。Node.js 版本遵循 dsh-tui 的要求。首次使用 dsh-tui，请先单独启动一次，完成宿主初始化后退出。
 
 ```sh
-dsh plugin --profile dsh-tui add dsh-tui-antigravity
+dsh plugin --profile dsh-tui add dsh-tui-antigravity@0.2.0
 dsh-tui --backend antigravity
 ```
 
-npm 渠道从 v0.1.1 开始提供。需要固定版本时，在包名后加 `@0.2.0`。也可把 [GitHub Release](https://github.com/wuqiuwangtian/dsh-tui-antigravity/releases) 中对应版本的 `.tgz` 下载链接传给同一条 add 命令。已发布的 [v0.1.0 安装说明](https://github.com/wuqiuwangtian/dsh-tui-antigravity/blob/v0.1.0/README.md) 仍可使用。
+建议指定版本号，避免新版本发布后 pnpm 暂时选中旧版。若 npm 下载节点返回 404，也可以从 [GitHub Release](https://github.com/wuqiuwangtian/dsh-tui-antigravity/releases/tag/v0.2.0) 安装同一份包。
+
+```sh
+dsh plugin --profile dsh-tui add https://github.com/wuqiuwangtian/dsh-tui-antigravity/releases/download/v0.2.0/dsh-tui-antigravity-0.2.0.tgz
+```
 
 已登录 agy 的用户可以直接发送第一句话，随后输入 `/usage` 检查配额。首次登录时输入 `/login`，按提示完成 Google 授权，回到 TUI 输入 `/new`。浏览器未弹出时，登录页提供打开和复制链接入口。后续也可从启动页或 `/kernel` 选择 Antigravity。
 
