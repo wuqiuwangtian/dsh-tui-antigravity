@@ -1,0 +1,256 @@
+diff --git a/lib/bundle/chunks/SessionSupervisor-O7ZIWPEP.js b/lib/bundle/chunks/SessionSupervisor-O7ZIWPEP.js
+index c4c73d0fc525aa1bfe98909f3162dd20d6f62182..7e298a04cba3bf47f5e6191ebdcfa3c08813d6d1 100644
+--- a/lib/bundle/chunks/SessionSupervisor-O7ZIWPEP.js
++++ b/lib/bundle/chunks/SessionSupervisor-O7ZIWPEP.js
+@@ -1,2 +1,4 @@
++import { getLang } from "./chunk-ZGRUS63J.js";
++import { cleanRenderText } from "./chunk-INDE5HDV.js";
+ import {
+   ApprovalPanel,
+@@ -1370,4 +1372,6 @@ function SessionSupervisor({
+ }) {
+   const { columns, rows } = useTerminalSize();
++  const nativeHint = channel.backendCapabilities?.deleteHint?.[getLang()];
++  const deleteHint = typeof nativeHint === "string" ? cleanRenderText(nativeHint, 240) : undefined;
+   const inset = React7.useContext(PageInsetContext);
+   const isTerminalFocused = useTerminalFocus();
+@@ -1669,5 +1673,8 @@ function SessionSupervisor({
+     }
+     if (!dshBackend && isMod(key) && input === "d") {
+-      if (activePane === "list" && focusedSession !== void 0) setConfirmDelete(focusedSession.id);
++      if (activePane === "list" && focusedSession !== void 0) {
++        if (deleteHint) setNotice({ text: deleteHint, tone: "info" });
++        else setConfirmDelete(focusedSession.id);
++      }
+       return;
+     }
+@@ -1751,5 +1758,5 @@ function SessionSupervisor({
+   const tabMenuWidth = Math.max(12, ...tabLayout.hidden.map((hidden) => stringWidth(hidden.label) + 6));
+   const withTabHint = (text) => tabs.length < 2 ? text : `${text} \xB7 ${t("supervisor-hint-tabs")}`;
+-  const listHint = dshBackend ? t("supervisor-hint-list") : t(archiveSessions ? "supervisor-hint-list-archive" : "supervisor-hint-list-backend");
++  const listHint = deleteHint ? t("supervisor-hint-native-delete") : dshBackend ? t("supervisor-hint-list") : t(archiveSessions ? "supervisor-hint-list-archive" : "supervisor-hint-list-backend");
+   const railHint = rename !== void 0 ? t("home-hint-rename") : confirmRemove !== void 0 ? t("home-hint-confirm-remove") : menu !== void 0 ? t("home-hint-menu") : activePane === "rail" ? withTabHint(t("home-hint-list")) : withTabHint(listHint);
+   const keyboardMenuAnchor = { col: inset.x + 2, row: inset.y + 3 };
+diff --git a/lib/bundle/chunks/chunk-CEJIK4NM.js b/lib/bundle/chunks/chunk-CEJIK4NM.js
+index e7c189fa16be963b8effd12b7e6ba47e0e873622..ed5c47c4f6cdadc1c494cd497403ca451b4d56a5 100644
+--- a/lib/bundle/chunks/chunk-CEJIK4NM.js
++++ b/lib/bundle/chunks/chunk-CEJIK4NM.js
+@@ -63,5 +63,9 @@ function declaredBackendsOf(record) {
+     }
+     try {
+-      backends.push({ name, spec: validateBackendSpec(candidate.spec) });
++      const shortcut = candidate["x-kernel-shortcut"];
++      if (shortcut !== undefined && (typeof shortcut !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/u.test(shortcut))) {
++        throw new TypeError("Invalid x-kernel-shortcut");
++      }
++      backends.push({ name, spec: validateBackendSpec(candidate.spec), kernelShortcut: shortcut });
+     } catch (error) {
+       problems.push(`${where} (${name}) has an invalid Backend content: ${error instanceof Error ? error.message : String(error)}`);
+diff --git a/lib/bundle/chunks/chunk-CK54PSTV.js b/lib/bundle/chunks/chunk-CK54PSTV.js
+index 29d30ff6ffd209051523a89c34f98cca771f7494..f0e58b26f819ed64a6bcebf6e4a084d4fff9985d 100644
+--- a/lib/bundle/chunks/chunk-CK54PSTV.js
++++ b/lib/bundle/chunks/chunk-CK54PSTV.js
+@@ -266,8 +266,10 @@ function workingHoldOf(name, skill) {
+   return WORKING_CONVERSATION_COMMANDS.includes(root) ? "conversation" : void 0;
+ }
+-function parseCommandName(line) {
+-  const match = /^\/([a-z][a-z0-9_-]*)(?=$|[\t\n\r ])/.exec(line);
++function parseCommandName(line, targets) {
++  const match = /^\/([a-z][a-z0-9_-]*)(?=$|[\t\n\r ])/i.exec(line);
+   if (match === null) return void 0;
+-  return { name: match[1], rawInput: line.slice(match[0].length) };
++  const name = match[1].toLowerCase();
++  if (name !== match[1] && !targets?.has(name)) return void 0;
++  return { name, rawInput: line.slice(match[0].length) };
+ }
+ function isLocalCommandName(input, list = LOCAL_COMMANDS) {
+diff --git a/lib/bundle/chunks/chunk-HZQB4RS3.js b/lib/bundle/chunks/chunk-HZQB4RS3.js
+index c83e8531616d64f0da76675ca00c36dd17eecbf9..afd342f8eb1f7f52cf112bdc1437ed396a894e4f 100644
+--- a/lib/bundle/chunks/chunk-HZQB4RS3.js
++++ b/lib/bundle/chunks/chunk-HZQB4RS3.js
+@@ -5,4 +5,5 @@ function kernelEntriesOf(backends) {
+     label: entry.manifest.label,
+     shortLabel: entry.manifest.shortLabel,
++    kernelShortcut: entry.manifest.kernelShortcut,
+     alwaysAvailable: entry.manifest.alwaysAvailable === true,
+     ...entry.manifest.product === void 0 ? {} : { product: entry.manifest.product },
+diff --git a/lib/bundle/chunks/chunk-IGTC5ICZ.js b/lib/bundle/chunks/chunk-IGTC5ICZ.js
+index 95fd5dd97ecddecabd3fe643f79590ea02831fe2..6be8897212156999003e7f88ebc401e4c3a6155e 100644
+--- a/lib/bundle/chunks/chunk-IGTC5ICZ.js
++++ b/lib/bundle/chunks/chunk-IGTC5ICZ.js
+@@ -167,4 +167,5 @@ function channelCapabilities(input) {
+     backendLabel: input.backendLabel,
+     modelRoutes: input.dsh ? "providers" : "backend",
++    ...input.dsh || input.deleteHint === void 0 ? {} : { deleteHint: input.deleteHint },
+     ...input.dsh || input.deleteAction === void 0 ? {} : { deleteAction: input.deleteAction },
+     commands: Object.freeze([
+diff --git a/lib/bundle/chunks/chunk-NZKYKUKV.js b/lib/bundle/chunks/chunk-NZKYKUKV.js
+index 808d69c8b888a8f14faf85e8d267eee14760be7b..a4d10ebe72891493580197bb8ce2237fd60220b1 100644
+--- a/lib/bundle/chunks/chunk-NZKYKUKV.js
++++ b/lib/bundle/chunks/chunk-NZKYKUKV.js
+@@ -309,5 +309,5 @@ function assembleBundle(bundle, loader, baseUrl, registered, owned) {
+     let manifest;
+     try {
+-      manifest = backendManifestOf(declared.spec);
++      manifest = { ...backendManifestOf(declared.spec), kernelShortcut: declared.kernelShortcut };
+     } catch (error) {
+       refusals.push({ bundle, reason: `its Backend declaration could not be projected (${messageOf2(error)})` });
+diff --git a/lib/bundle/chunks/chunk-ZGRUS63J.js b/lib/bundle/chunks/chunk-ZGRUS63J.js
+index f8fc3a314b0cd1a978cec059f8eb90cd6039a1fe..a4cceab342512ca9e92c4489ab5753e93086a6bc 100644
+--- a/lib/bundle/chunks/chunk-ZGRUS63J.js
++++ b/lib/bundle/chunks/chunk-ZGRUS63J.js
+@@ -580,4 +580,5 @@ var dict = {
+   "supervisor-open-failed": { zh: "\u65E0\u6CD5\u8FDB\u5165\u4F1A\u8BDD\u300C{{name}}\u300D\xB7 {{reason}}", en: "Could not enter {{name}} \xB7 {{reason}}" },
+   // 外部来源标签页（其他 coding agent 的会话，选中即导入）
++    'supervisor-hint-native-delete': { zh: 'Ctrl+D 查看原生删除步骤 · Enter 进入会话 · Esc 返回', en: 'Ctrl+D native deletion instructions · Enter open · Esc back' },
+   "supervisor-hint-list-backend": { zh: "**\u2190/\u2192** \u5207\u6362\u680F\u4F4D \xB7 **Enter** \u8FDB\u5165\u4F1A\u8BDD \xB7 Ctrl+R \u91CD\u547D\u540D \xB7 Ctrl+D \u5220\u9664 \xB7 Esc \u8FD4\u56DE", en: "**\u2190/\u2192** switch pane \xB7 **Enter** enter \xB7 Ctrl+R rename \xB7 Ctrl+D delete \xB7 Esc back" },
+   "supervisor-hint-list-archive": { zh: "**\u2190/\u2192** \u5207\u6362\u680F\u4F4D \xB7 **Enter** \u8FDB\u5165\u4F1A\u8BDD \xB7 Ctrl+R \u91CD\u547D\u540D \xB7 Ctrl+D \u5F52\u6863 \xB7 Esc \u8FD4\u56DE", en: "**\u2190/\u2192** switch pane \xB7 **Enter** enter \xB7 Ctrl+R rename \xB7 Ctrl+D archive \xB7 Esc back" },
+diff --git a/lib/bundle/dsh-adapter/plugin.js b/lib/bundle/dsh-adapter/plugin.js
+index 6b82f44820fda15c677eeed084a5a9f85b326112..70517daf388ab11d8171938779db011f44435652 100644
+--- a/lib/bundle/dsh-adapter/plugin.js
++++ b/lib/bundle/dsh-adapter/plugin.js
+@@ -4664,4 +4664,5 @@ function createCoreChannel(ctx, initialSession, options, owner) {
+     dsh: false,
+     resume: options.openSession !== void 0 && options.sessionCatalog !== void 0,
++    deleteHint: options.sessionCatalog?.delete === undefined ? options.sessionCatalog?.deleteHint : undefined,
+     deleteAction: options.sessionCatalog?.deleteAction
+   });
+@@ -13667,5 +13668,31 @@ var EDITOR_CHROME_ROWS = 5;
+ var DOUBLE_CLICK_MS = 500;
+ var NO_PROVIDED_MATCHES = Object.freeze({ query: "", items: [] });
++function kernelCommandMenu(entries, channel) {
++    const names = new Map();
++    for (const { kernelShortcut } of entries) {
++        if (kernelShortcut)
++            names.set(kernelShortcut, (names.get(kernelShortcut) ?? 0) + 1);
++    }
++    const targets = new Map();
++    const shortcuts = [];
++    const existing = channel.commandList;
++    const reserved = new Set([BACKEND_CHANNEL_COMMAND, BACKEND_GOAL_COMMAND, BACKEND_PERMISSION_COMMAND, ...existing].map(row => row.name.toLowerCase()));
++    for (const { id, kernelShortcut: name, shortLabel } of entries) {
++        if (!name || names.get(name) !== 1 || isLocalCommandName(name) || reserved.has(name))
++            continue;
++        targets.set(name, id);
++        shortcuts.push({ name, description: `Switch to the ${shortLabel} kernel`, descriptions: { zh: `切换到 ${shortLabel} 内核` } });
++    }
++    return {
++        targets,
++        commandList: shortcuts.length ? [...existing, ...shortcuts] : existing,
++        commandCompletions(input) {
++            const rows = channel.commandCompletions(input);
++            return shortcuts.length ? [...rows, ...completeCommands(input, shortcuts)] : rows;
++        },
++    };
++}
+ function PromptInput({
++  kernelMenu,
+   channel,
+   mentionProviders,
+@@ -14052,6 +14079,7 @@ function PromptInput({
+   const helpViewportHeight = Math.max(3, Math.min(terminalRows - 7, 15));
+   const completionInput = value;
+-  const completions = value.startsWith("/") ? channel.commandCompletions(value) : [];
+-  const holdOf = (commandLine) => workingHoldOf(commandLine, channel.commandList.find(
++  const menu = kernelMenu ?? channel;
++  const completions = value.startsWith("/") ? menu.commandCompletions(value) : [];
++  const holdOf = (commandLine) => kernelMenu?.targets.has(commandLine.slice(1)) === true || workingHoldOf(commandLine, menu.commandList.find(
+     (command) => command.name === commandLine.replace(/^\//, "").split(/[\t ]/u)[0]
+   )?.skill === true) !== void 0;
+@@ -14539,11 +14567,11 @@ function PromptInput({
+   const tryRunCommand = (text) => {
+     if (!text.startsWith("/")) return false;
+-    const parsed = parseCommandName(text);
++    const parsed = parseCommandName(text, kernelMenu?.targets);
+     if (parsed === void 0) return false;
+-    if (channel.ready === false && !isBootSafeCommand(parsed.name)) {
++    if (channel.ready === false && !isBootSafeCommand(parsed.name) && !kernelMenu?.targets.has(parsed.name)) {
+       notifyNotReady();
+       return true;
+     }
+-    const command = channel.commandList.find((entry) => entry.name === parsed.name);
++    const command = menu.commandList.find((entry) => entry.name === parsed.name);
+     const capabilities = channel.backendCapabilities;
+     if (command === void 0 && isUnavailableLocalCommand(parsed.name, capabilities)) {
+@@ -14678,5 +14706,5 @@ function PromptInput({
+     const current = valueRef.current;
+     if (!expandedRef.current && !selectionActive) {
+-      if (current.startsWith("/") && !current.includes("\n") && channel.commandCompletions(current).length > 0) {
++      if (current.startsWith("/") && !current.includes("\n") && menu.commandCompletions(current).length > 0) {
+         clearDraftUndoably();
+         return true;
+@@ -15039,5 +15067,5 @@ function PromptInput({
+       if (channel.ready === false) setInput(line);
+       if (line.startsWith("/")) {
+-        const matches = channel.commandCompletions(line);
++        const matches = menu.commandCompletions(line);
+         if (matches.length === 1) {
+           dispatchCompletion(matches[0].commandLine, "submit");
+@@ -16162,5 +16190,5 @@ function PromptInput({
+         HelpMenu,
+         {
+-          commands: channel.commandList,
++          commands: menu.commandList,
+           viewportHeight: helpViewportHeight,
+           viewportWidth: columns,
+@@ -20460,7 +20488,8 @@ function Chat({
+   const launchpadShown = launchpadOpen && launchpadVisible();
+   const launchpadOverlayUp = launchpadShown && LAUNCHPAD_OVERLAY_KINDS.has(overlay.kind);
++  const menu = React41.useMemo(() => kernelCommandMenu(kernelEntries, channel), [kernelEntries, channel, channel.commandList]);
+   const overlayCommandNames = React41.useMemo(
+-    () => /* @__PURE__ */ new Set(["model", "effort", "plan", "preset", "permission", "kernel", "dsh", "codex", "claude"]),
+-    []
++    () => /* @__PURE__ */ new Set(["model", "effort", "plan", "preset", "permission", "kernel", "dsh", "codex", "claude", ...menu.targets.keys()]),
++    [menu]
+   );
+   const launchpadScreenCommands = React41.useMemo(
+@@ -21763,5 +21792,5 @@ function Chat({
+   };
+   const refusedAtStartup = (name) => {
+-    if (channel.ready !== false || name !== void 0 && isBootSafeCommand(name)) return false;
++    if (channel.ready !== false || name !== void 0 && (isBootSafeCommand(name) || menu.targets.has(name))) return false;
+     channel.notify(t("startup-not-ready", { backend: kernelCurrentOption?.shortLabel ?? channel.backendCapabilities.backendId }), { color: "warning", timeoutMs: 2500 });
+     return true;
+@@ -21788,8 +21817,8 @@ function Chat({
+   const submitLaunchpad = (submit, clearDraft, pauseInput) => {
+     const text = submit.trim();
+-    const parsed = text.startsWith("/") ? parseCommandName(text) : void 0;
++    const parsed = text.startsWith("/") ? parseCommandName(text, menu.targets) : void 0;
+     if (text !== "" && refusedAtStartup(parsed?.name)) return;
+     const images = composerImageRefsForText(text, launchpadImagesRef.current);
+-    const command = parsed === void 0 ? void 0 : channel.commandList.find((entry) => entry.name === parsed.name);
++    const command = parsed === void 0 ? void 0 : menu.commandList.find((entry) => entry.name === parsed.name);
+     const knownCommand = parsed !== void 0 && (isLocalCommandName(parsed.name) || isHiddenCommandName(parsed.name) || command !== void 0);
+     const modelRoutedSkill = command?.skill === true && command.external !== true;
+@@ -21851,4 +21880,9 @@ function Chat({
+   const runCommand = (name, rawInput = "", images = [], onTransition) => {
+     if (refusedAtStartup(name)) return true;
++    const target = menu.targets.get(name);
++    if (target !== undefined) {
++      setHelpOpen(false);
++      return pickKernelById(target, onTransition).then(() => true);
++    }
+     switch (name) {
+       case "activity": {
+@@ -24155,5 +24189,5 @@ function Chat({
+       HelpMenu2,
+       {
+-        commands: channel.commandList,
++        commands: menu.commandList,
+         viewportHeight: helpCoverViewportHeight,
+         viewportWidth: chatColumns,
+@@ -24836,6 +24870,6 @@ function Chat({
+         preset: channel.agentPreset === void 0 ? void 0 : presetOptions.find((option) => option.id === channel.agentPreset)?.name ?? channel.agentPreset,
+         permission: launchpadPermission,
+-        commands: launchpadOverlayUp || !launchpadDraft.startsWith("/") ? void 0 : channel.commandCompletions(launchpadDraft),
+-        commandCompletions: (text) => channel.commandCompletions(text),
++        commands: launchpadOverlayUp || !launchpadDraft.startsWith("/") ? void 0 : menu.commandCompletions(launchpadDraft),
++        commandCompletions: (text) => menu.commandCompletions(text),
+         onCommandPick: submitLaunchpad,
+         cwd: channel.displayCwd,
+@@ -25190,4 +25224,5 @@ function Chat({
+                   PromptInput,
+                   {
++                    kernelMenu: menu,
+                     channel,
+                     mentionProviders: extensionMentions,

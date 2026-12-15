@@ -1,5 +1,7 @@
 # Antigravity 使用手册
 
+在 Antigravity 会话中输入 `/agy repair` 检查宿主补丁。若快捷切换失效，先用 `/kernel` 进入 Antigravity。确认后只恢复已登记且缺失的项目，重启 dsh-tui 生效。首次没有登记记录时会询问是否启用两项。详见[补丁管理](../README.md#诊断与管理-ui-补丁)。
+
 ## 账号与授权
 
 已有 agy 登录会被复用。首次登录或切换已有 Google 账号时，输入 `/login`，或在 `/agy account` 选择「登录或切换 Google 账号」。TUI 会请求系统默认浏览器打开 Google 授权页；WSL 下优先调用 Windows 的默认浏览器。首屏有可点击的 Google 链接、「复制完整授权链接」和「重新打开浏览器」，选好账号后直接粘贴回跳网址或一次性授权码即可。插件把答案经 stdin 交给本机 `agy acp --login`，由 agy 完成授权和存储。Esc 取消操作。首次成功后输入 `/new`，让宿主对正式会话 ID 加锁。切换时先结束当前回合。Google 授权成功后，插件关闭旧账号的 ACP 进程，再用新连接核对原生会话目录。如果无法恢复原会话，账号面板和输入框会提示使用 `/new` 或会话选择器。取消授权或授权失败时，可继续使用原连接。账号是本机 CLI 共享状态。[官方认证和 ACP 接口](https://antigravity.google/docs/ide/extensions/acp)
@@ -31,7 +33,7 @@
 
 | 功能 | 当前边界及原因 |
 | --- | --- |
-| 原生会话改名、分叉、删除、归档、回滚 | 1.5.13 对 session/set_info、fork、delete、archive、rewind 的 ACP 探测均返回 -32601。在临时真实会话中，官方 print 模式也明确拒绝 /fork 和 /rename。官方交互 CLI 有 /fork、/rename 和 /resume 浏览器的 F2 Rename、F4 Delete。保留原生语义，暂从官方 CLI 办理。在 1.5.14 上复核，session/delete 和 session/archive 仍返回 -32601。安装本项目针对 dsh-tui 0.20.2、0.21.1 或 0.21.2 的快捷命令补丁后，宿主会话列表的 Ctrl+D 会显示原生删除步骤。[原生会话管理](https://antigravity.google/docs/cli/conversations/) |
+| 原生会话改名、分叉、删除、归档、回滚 | 1.5.13 对 session/set_info、fork、delete、archive、rewind 的 ACP 探测均返回 -32601。在临时真实会话中，官方 print 模式也明确拒绝 /fork 和 /rename。官方交互 CLI 有 /fork、/rename 和 /resume 浏览器的 F2 Rename、F4 Delete。保留原生语义，暂从官方 CLI 办理。在 1.5.14 上复核，session/delete 和 session/archive 仍返回 -32601。安装本项目针对 dsh-tui 0.20.2、0.21.1、0.21.2 或 0.21.3 的快捷命令补丁后，宿主会话列表的 Ctrl+D 会显示原生删除步骤。[原生会话管理](https://antigravity.google/docs/cli/conversations/) |
 | 第三方模型 | 当前客户端只展示 agy 向它公布的模型。官方明确限定哪些 ACP 编辑器可用第三方模型。[官方客户端与模型范围](https://antigravity.google/docs/ide/extensions/acp) |
 | 终端专属交互 | 语音、CLI 状态栏、终端标题、原生任务监视器和完整子代理管理器等依赖原生终端、后台服务或特定 UI。本机可通过 `/agy commands` 查看会话实际上报的命令。可以查看计时器及子代理活动和直接子代理记录。原生任务的逐项停止、子代理消息单独投递、产物逐行批注和快捷键跳转外部编辑器仍用原生 CLI。原生 `/btw` 的独立临时问答和 `/context` 的详细分类均未通过 ACP 提供，宿主只能展示 ACP 实际推送的上下文总量。搜代码面板提供匹配预览。 |
 | 配置编辑与集成 | 界面可编辑上表的五个全局字段及权限规则。原生 `--remote-agent` 和 `--project` 没有对应的本机 ACP 启动选项。其他高级配置和 hook 编写仍用原生入口。插件不维护第二套账户、配额、任务或历史数据库。 |
