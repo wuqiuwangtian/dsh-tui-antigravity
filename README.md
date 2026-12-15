@@ -52,7 +52,7 @@ node "$tool" doctor
 node "$tool" doctor --json
 ```
 
-诊断会检查插件、dsh-tui、Git、agy 版本与 ACP 命令入口，以及两项补丁状态。不会发送对话或测试 Google 登录。可选补丁未安装时仍可通过。工具缺失、版本未适配或文件无法识别时返回非零退出码。
+诊断会检查插件、dsh-tui、Git、agy 版本与 ACP 命令入口，以及两项补丁状态。不会发送对话或测试 Google 登录。从未启用的可选补丁不影响诊断结果。开发版会将已启用但丢失的补丁报告为 `brand_missing` 或 `shortcuts_missing`，并返回非零退出码。工具缺失、版本未适配或文件无法识别时返回非零退出码。
 
 退出 dsh-tui 后选用以下操作。只想启用其中一项时，使用下文的独立脚本。
 
@@ -61,6 +61,16 @@ node "$tool" doctor --json
 | `node "$tool" install-ui` | 启用启动页和快捷命令 |
 | `node "$tool" repair` | 宿主重装后重新启用两项，保留已安装项，不覆盖无法识别的文件 |
 | `node "$tool" uninstall-ui` | 撤销两项补丁，保留后端和会话 |
+
+### 宿主更新后的提醒与修复（开发版）
+
+启动时插件检查当前 profile，发现原先启用的补丁缺失，会在启动页 Antigravity 版本旁提示，并在进入 Antigravity 会话时提醒一次。
+
+1. 如果 `/antigravity` 失效，用 `/kernel` 选择 Antigravity。
+2. 输入 `/agy repair`，核对版本和补丁列表，选择「确认应用」。默认选中「取消」。宿主版本未适配或文件无法识别时停止。
+3. 看到验证成功提示后，重启 dsh-tui。无需重装插件。
+
+插件用 profile 目录下的 `.antigravity-brand` 和 `.antigravity-shortcuts` 分别记住启用状态。只用一项就只恢复该项。用新版脚本撤销后不再提醒。已有补丁会在首次检查时登记。如果更新插件前补丁就已丢失，首次需手动输入 `/agy repair`，没有记录时会询问是否启用两项。终端里的 `node "$tool" repair` 仍会启用两项。
 
 ## 启用配套启动页
 

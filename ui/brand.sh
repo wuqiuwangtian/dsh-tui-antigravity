@@ -2,10 +2,13 @@
 # Apply reversible patches in order, including upgrades from earlier branding patches.
 set -eu
 ui=$(realpath "$(dirname "$0")")
-host="${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui/node_modules/@deepseek-harness-tui/dsh-tui"
-cd "$host"
+. "$ui/remember.sh"
+profile=$(realpath "${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui")
+cd "$profile/node_modules/@deepseek-harness-tui/dsh-tui"
 if [ "$(node -p "require('./package.json').version")" != 0.20.2 ]; then
-  exec node "$ui/bundle.mjs" dsh-tui "${1:-install}"
+  node "$ui/bundle.mjs" dsh-tui "${1:-install}"
+  remember_patch brand "${1:-install}"
+  exit 0
 fi
 node -e "const p=require('./package.json'); if(p.name !== '@deepseek-harness-tui/dsh-tui' || p.version !== '0.20.2') throw Error('Requires dsh-tui 0.20.2')"
 base="$ui/dsh-tui-0.20.2.patch"
@@ -35,3 +38,4 @@ case "${1:-install}" in
     fi ;;
   *) echo 'Usage: brand.sh [install|remove]' >&2; exit 2 ;;
 esac
+remember_patch brand "${1:-install}"

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { inspectHost } from './ui/inspect.mjs'
@@ -47,6 +47,8 @@ function runDoctor(asJson) {
   const agy = checkAgy()
   const host = readHost()
   const errors = []
+  const missing = keys.filter(key => host[key] === 'absent' && existsSync(marker(key)))
+  if (missing.length) errors.push(...missing.map(key => key + '_missing'))
   if (!cliVer) errors.push('cli_package_invalid')
   if (!agy.ok) errors.push(`agy_${agy.status}`)
   if (!pluginVer) errors.push('plugin_absent')
@@ -65,34 +67,58 @@ function runDoctor(asJson) {
     `dsh-tui  ${host.version ?? ''} ${labels[host.status]}`,
     ...(host.ok ? [`启动页  ${labels[host.brand]}    快捷命令  ${labels[host.shortcuts]}`] : []),
     host.brand === 'unsupported' ? '此版本可先使用 /kernel 切换，等待 UI 适配。' : '',
+    missing.length ? '已启用的补丁缺失。请用 /kernel 进入 Antigravity，输入 /agy repair。' : '',
     !hasGit ? '检查补丁状态需要 Git。' : '',
     report.ok ? '诊断通过。' : '请检查以上异常项。',
   ].filter(Boolean).join('\n'))
   return report.ok ? 0 : 1
 }
 
-function runUi(remove) {
+const keys = scripts.map(([key]) => key)
+const marker = key => join(profileDir, '.antigravity-' + key)
+
+function uiStatus() {
+  const host = readHost()
+  const expected = keys.filter(key => {
+    if (existsSync(marker(key))) return true
+    if (host[key] !== 'installed') return false
+    // Adopt installations made before the reminder existed.
+    try { writeFileSync(marker(key), '', { flag: 'wx' }) } catch { /* read-only profile */ }
+    return true
+  })
+  const error = !hasGit ? '检查补丁需要 Git。' : !host.ok ? '宿主文件无法识别，请运行 doctor。'
+    : host.brand === 'unsupported' ? '当前 dsh-tui 版本未适配补丁。' : undefined
+  console.log(JSON.stringify({ version: host.version, expected, error,
+    missing: expected.filter(key => host[key] === 'absent') }))
+}
+
+function runUi(remove, selected = keys, version) {
   if (!hasGit) throw Error('需要先安装 Git。')
   if (!remove && !pluginVer) throw Error('请先在 dsh-tui profile 安装插件。')
   const host = readHost()
   if (!host.ok) throw Error('dsh-tui ' + labels[host.status] + '，操作已停止。')
   if (host.brand === 'unsupported') throw Error('当前版本未适配，请先使用 /kernel 切换。')
+  if (version && version !== host.version) throw Error('宿主版本已变化。')
   const want = remove ? 'absent' : 'installed'
   for (const [key, file] of scripts) {
-    if (host[key] === want) continue
+    if (!selected.includes(key)) continue
+    if (host[key] === want && existsSync(marker(key)) === !remove) continue
     const result = spawnSync('sh', [join(dir, 'ui', file), remove ? 'remove' : 'install'], {
       env: { ...process.env, DSH_HOME: dshHome }, stdio: 'inherit',
     })
     if (result.status !== 0) throw Error(`执行 ${file} 失败，请运行 doctor 检查。`)
   }
   const after = readHost()
-  if (after.brand !== want || after.shortcuts !== want) throw Error('补丁状态校验失败。')
-  console.log(remove ? '已撤销两项 UI 补丁。' : '两项 UI 补丁已启用。')
+  if (selected.some(key => after[key] !== want)) throw Error('补丁状态校验失败。')
+  console.log(remove ? '已撤销两项 UI 补丁。' : '所选 UI 补丁已启用。')
 }
 
 const [cmd, ...rest] = process.argv.slice(2)
 try {
-  if (cmd === 'doctor' && (!rest.length || (rest.length === 1 && rest[0] === '--json')))
+  if (cmd === 'ui-status' && !rest.length) uiStatus()
+  else if (cmd === 'repair' && rest[0] === '--confirmed' && rest[1] && rest.length > 2 && rest.slice(2).every(key => keys.includes(key)))
+    runUi(false, rest.slice(2), rest[1])
+  else if (cmd === 'doctor' && (!rest.length || (rest.length === 1 && rest[0] === '--json')))
     process.exitCode = runDoctor(rest.length > 0)
   else if (['install-ui', 'uninstall-ui', 'repair'].includes(cmd) && !rest.length)
     runUi(cmd === 'uninstall-ui')

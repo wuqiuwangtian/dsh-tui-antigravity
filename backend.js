@@ -1,3 +1,4 @@
+import { reminder, startupCheck } from './ui/reminder.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { statSync } from 'node:fs'
@@ -146,9 +147,13 @@ export const backend = {
   descriptor: { label: 'Antigravity' },
   async detect() {
     try {
+      const patches = startupCheck()
       const { stdout } = await run(executable(), ['--version'], { timeout: 5000 })
       await run(executable(), ['acp', '--help'], { timeout: 5000 })
-      return { installed: true, version: stdout.trim(), auth: 'unknown', loginInSession: true }
+      // The launchpad hides hint for available kernels, leaving only the version line.
+      const state = await patches
+      const suffix = reminder(state) ? (state.error ? ' · 补丁异常 /kernel' : ' · 缺补丁 /agy repair') : ''
+      return { installed: true, version: stdout.trim() + suffix, auth: 'unknown', loginInSession: true }
     } catch { return { installed: false, hint: 'Install Antigravity CLI with ACP support (agy acp --help).' } }
   },
   launch: {

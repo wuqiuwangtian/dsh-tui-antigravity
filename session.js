@@ -1,3 +1,4 @@
+import { notifyOnce, repairPanel } from './ui/reminder.mjs'
 import { existsSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
@@ -54,7 +55,7 @@ async function credentialStamp() {
   } catch { return undefined }
 }
 const reportLabels = { ...reports, ...sessionReports }
-const actionLabels = { ...managers, team: '读取当前会话的子代理回复', folders: '本次会话的附加目录', codesearch: '搜索当前工作区', artifacts: '预览当前会话的 Markdown 产物' }
+const actionLabels = { ...managers, repair: '检查并恢复 dsh-tui 宿主补丁', team: '读取当前会话的子代理回复', folders: '本次会话的附加目录', codesearch: '搜索当前工作区', artifacts: '预览当前会话的 Markdown 产物' }
 const FULL_ACCESS_MODE = 'full-access'
 const fullAccessOption = {
   id: FULL_ACCESS_MODE,
@@ -300,6 +301,14 @@ export class Session {
   }
 
   async showAction(name, action, argument) {
+    if (name === 'repair') {
+      try {
+        await repairPanel(this.panels, action.signal, text => this.emit({ type: 'notice', level: 'info', text }))
+      } catch (error) {
+        if (!action.signal.aborted) this.emit({ type: 'notice', level: 'error', text: error.message })
+      }
+      return
+    }
     if (name === 'artifacts' || name === 'team') {
       if (this.authHint) throw new Error(this.authHint)
       if (!this.id) throw new Error('请先登录并进入正式会话。')
@@ -645,6 +654,7 @@ export class Session {
   async history() { return this.events.slice() }
   subscribe(listener) {
     this.listeners.add(listener)
+    void notifyOnce(this)
     if (this.openingEvents) {
       const events = this.openingEvents
       this.openingEvents = undefined
