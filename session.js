@@ -16,6 +16,7 @@ import { localTranscriptImage, markdownImages, transcriptImage } from './images.
 import { Panels } from './panels.js'
 import { readReport, reports } from './reports.js'
 import { discardWarm, prepareNext, retireSession } from './prewarm.js'
+import { createSideQuery } from './side-query.js'
 import { googleLogin } from './login.js'
 import { connect, normalizeWorkspaceCwd } from './connection.js'
 
@@ -87,9 +88,25 @@ export class Session {
     this.steers = new Set()
     this.steerQueue = []
     this.steerDispatch = Promise.resolve()
+    this.sideSinks = new Map()
     this.cancelTimeoutMs = 5000
     this.reportQueries = new Map()
     this.reportPages = new Map()
+    this.sideQueries = createSideQuery({
+      cwd: this.cwd,
+      directories: () => this.directories,
+      agent: this.agent,
+      sessionId: () => this.id,
+      rpc: () => this.rpc,
+      skipPermissions: () => this.skipPermissions,
+      model: () => this.option('model')?.currentValue,
+      effort: () => this.option('thought_level')?.currentValue,
+      closed: () => this.status === 'disposed' || this.disposing || !this.rpc || Boolean(this.authHint),
+      attach: (sid, sink) => {
+        this.sideSinks.set(sid, sink)
+        return () => this.sideSinks.delete(sid)
+      },
+    })
     this.localCommands = Object.entries(reportLabels).map(([name, description]) => ({ name, description }))
     this.localCommands.push({ name: 'artifacts', description: '预览当前会话的产物' }, { name: 'codesearch', description: '搜索工作区代码' }, { name: 'signin', description: '登录或切换已有 Google 账号' }, { name: 'agy', description: 'Antigravity 功能面板' }, { name: 'plan', description: '切换原生计划模式' })
     this.nativeCommands = []
@@ -139,6 +156,7 @@ export class Session {
           maxImageBytes: 5_000_000, maxMessageImageBytes: 12_000_000, maxImagesPerMessage: 8,
           maxImageDimension: 4096, maxImagePixels: 16_777_216 } }
       }
+      this.capabilities.sideQuery = this.sideQueries.capability
       this.events.unshift({ type: 'session.ready', sessionId: this.id, cwd: this.cwd,
         model: this.option('model')?.currentValue ?? '', provider: 'Antigravity',
         effort: this.option('thought_level')?.currentValue, permissionMode: this.currentMode() })
@@ -162,9 +180,21 @@ export class Session {
 
   agentHandlers(receive = u => this.update(u)) {
     return {
-      update: p => { if (!this.id || this.id === p.sessionId) receive(p.update) },
-      elicit: (p, signal) => this.elicit(p, signal),
-      permission: (p, signal) => this.permission(p, signal),
+      update: p => {
+        const sink = p?.sessionId ? this.sideSinks.get(p.sessionId) : undefined
+        if (sink) { sink.update?.(p.update); return }
+        if (!this.id || this.id === p.sessionId) receive(p.update)
+      },
+      elicit: (p, signal) => {
+        const sink = p?.sessionId ? this.sideSinks.get(p.sessionId) : undefined
+        if (sink) return sink.elicit?.(p, signal) ?? { action: 'cancel' }
+        return this.elicit(p, signal)
+      },
+      permission: (p, signal) => {
+        const sink = p?.sessionId ? this.sideSinks.get(p.sessionId) : undefined
+        if (sink) return sink.permission?.(p, signal) ?? cancelled()
+        return this.permission(p, signal)
+      },
     }
   }
 
@@ -172,6 +202,7 @@ export class Session {
     rpc.closed.then(() => {
       if (this.rpc !== rpc) return
       retireSession(this)
+      this.sideQueries.close()
       this.clearReports()
       this.localAction?.abort()
       this.panels.close()
@@ -190,6 +221,7 @@ export class Session {
     this.needsLogin = true
     this.authHint = '运行 /login 登录已有 Google 账号。'
     this.loginTarget = target
+    delete this.capabilities.sideQuery
     this.ref = { backendId: 'antigravity', sessionId: 'signin-' + randomUUID() }
     this.status = 'idle'
     this.openingEvents = [{ type: 'notice', level: 'info', text: this.authHint }]
@@ -206,6 +238,7 @@ export class Session {
       mode: options.mode ?? (nextSkipPermissions ? FULL_ACCESS_MODE : this.option('mode')?.currentValue ?? this.prefs?.read().mode),
     }
     retireSession(this)
+    this.sideQueries.reset()
     const next = await this.connectAgent(directories, u => {
       if (attached) this.update(u)
       else if (u.sessionUpdate === 'available_commands_update') catalog = u
@@ -237,6 +270,7 @@ export class Session {
       await this.applySavedPrefs(activePrefs, next)
       this.rpc = next
       this.authHint = undefined
+      this.capabilities.sideQuery = this.sideQueries.capability
       attached = true
       this.update(catalog ?? { sessionUpdate: 'available_commands_update', availableCommands: [] })
       this.directories = directories
@@ -1281,6 +1315,7 @@ export class Session {
   async dispose() {
     this.disposing = true
     retireSession(this)
+    this.sideQueries.close()
     this.turnAbort?.abort()
     this.notifyDispose?.()
     this.clearReports()

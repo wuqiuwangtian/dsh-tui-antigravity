@@ -7,6 +7,7 @@ import { connect, executable, normalizeWorkspaceCwd } from './connection.js'
 import { catalogLease, sessionKey, takeWarm } from './prewarm.js'
 import { createPrefs } from './prefs.js'
 import { chooseWorkspace } from './workspace-choice.js'
+import { isHiddenSideSession } from './side-query.js'
 import { Session } from './session.js'
 
 export { normalizeWorkspaceCwd }
@@ -25,7 +26,7 @@ async function* rawCatalogPages(rpc, cwd) {
   let cursor
   do {
     const page = await rpc.request('session/list', { cwd, cursor }, { signal: AbortSignal.timeout(20000) })
-    const sessions = Array.isArray(page?.sessions) ? page.sessions : []
+    const sessions = (Array.isArray(page?.sessions) ? page.sessions : []).filter(row => !isHiddenSideSession(row?.sessionId))
     yield sessions.map(row => row?.cwd ? { ...row, cwd: normalizeWorkspaceCwd(row.cwd) } : row)
     cursor = page?.nextCursor
     if (cursor && cursors.has(cursor)) throw new Error('Repeated ACP catalog cursor')

@@ -27,6 +27,7 @@
     "prefs.js",
     "settings.js",
     "search.js",
+    "side-query.js",
     "ui",
     "THIRD-PARTY-NOTICES.md",
     "docs/usage.md",
