@@ -159,6 +159,6 @@ print("PTY_CLEANUP_OK")
 `
 
 test('close_pty_tree reaps descendant writers before TemporaryDirectory cleanup and preserves close errors', async () => {
-  const { stdout } = await runExec('python3', ['-c', PYTHON_REGRESSION, testDir], { timeout: 20_000 })
+  const { stdout } = await runExec('python3', ['-B', '-c', PYTHON_REGRESSION, testDir], { timeout: 20_000 })
   assert.equal(stdout.trim(), 'PTY_CLEANUP_OK')
 })
