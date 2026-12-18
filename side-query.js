@@ -204,76 +204,36 @@ export function createSideQuery(deps) {
     cleanups.add(task)
   }
 
-  async function enforceSafeMode(rpc, childId, configOptions, signal) {
-    let current = configOptions
-    const modeOption = Array.isArray(current) ? current.find(o => o.id === 'mode') : undefined
-    if (modeOption) {
-      const targetMode = selectSafeMode(modeOption)
-      if (!targetMode) {
-        if (!SAFE_MODES.includes(modeOption.currentValue)) {
-          throw new Error('侧问模式无法降级权限，已中止请求。')
-        }
-        return current
-      }
-      if (modeOption.currentValue === targetMode) return current
-      let res
-      try {
-        res = await abortableRpc(
-          rpc,
-          'session/set_config_option',
-          { sessionId: childId, configId: 'mode', value: targetMode },
-          signal,
-          controller.controlTimeoutMs,
-        )
-      } catch (error) {
-        if (signal.aborted || isAuthError(error)) throw error
-        throw new Error('侧问模式权限降级失败，已中止请求：' + (error?.message ?? String(error)))
-      }
-      if (Array.isArray(res?.configOptions)) {
-        current = res.configOptions
-        const updated = current.find(o => o.id === 'mode')
-        if (!updated || updated.currentValue !== targetMode) {
-          throw new Error('侧问模式权限降级未生效，已中止请求。')
-        }
-      }
-      return current
-    }
+  function childMode(options) {
+    return Array.isArray(options) ? options.find(o => o.id === 'mode') : undefined
+  }
 
-    // If session/fork omitted configOptions while the main session is in a
-    // permissive mode (e.g. auto / accept-edits), still fail closed unless we
-    // can explicitly downgrade the fork to plan or default.
-    const parentMode = deps.mode?.()
-    if (!parentMode || SAFE_MODES.includes(parentMode)) return current
-    let lastError
-    for (const targetMode of SAFE_MODES) {
-      if (signal.aborted) return current
-      try {
-        const res = await abortableRpc(
-          rpc,
-          'session/set_config_option',
-          { sessionId: childId, configId: 'mode', value: targetMode },
-          signal,
-          controller.controlTimeoutMs,
-        )
-        if (Array.isArray(res?.configOptions)) {
-          const updated = res.configOptions.find(o => o.id === 'mode')
-          if (!updated || updated.currentValue !== targetMode) {
-            lastError = new Error('侧问模式权限降级未生效，已中止请求。')
-            continue
-          }
-          return res.configOptions
-        }
-        return current
-      } catch (error) {
-        if (signal.aborted || isAuthError(error)) throw error
-        lastError = error
-      }
+  async function enforceSafeMode(rpc, childId, configOptions, signal) {
+    const mode = childMode(configOptions)
+    // The parent mode does not prove what the fork actually inherited.
+    const target = mode ? selectSafeMode(mode) : 'plan'
+    if (!target) {
+      if (SAFE_MODES.includes(mode?.currentValue)) return configOptions
+      throw new Error('侧问模式无法降级权限，已中止请求。')
     }
-    throw new Error('侧问模式权限降级失败，已中止请求：' + (lastError?.message ?? '无法切换到受限模式'))
+    if (mode?.currentValue === target) return configOptions
+    let res
+    try {
+      res = await abortableRpc(rpc, 'session/set_config_option',
+        { sessionId: childId, configId: 'mode', value: target }, signal, controller.controlTimeoutMs)
+    } catch (error) {
+      if (signal.aborted || isAuthError(error)) throw error
+      throw new Error('侧问模式权限降级失败，已中止请求：' + (error?.message ?? String(error)))
+    }
+    if (childMode(res?.configOptions)?.currentValue !== target) {
+      throw new Error('侧问模式权限降级未生效，已中止请求。')
+    }
+    return res.configOptions
   }
 
   async function syncOptions(rpc, childId, configOptions, signal) {
     let current = await enforceSafeMode(rpc, childId, configOptions, signal)
+    const verifiedMode = childMode(current).currentValue
     const desired = [
       ['model', deps.model?.()],
       ['thought_level', deps.effort?.()],
@@ -281,11 +241,11 @@ export function createSideQuery(deps) {
     for (const [id, value] of desired) {
       if (signal.aborted) return
       if (!optionHasValue(current, id, value)) continue
-      try {
-        const res = await abortableRpc(rpc, 'session/set_config_option', { sessionId: childId, configId: id, value }, signal, controller.controlTimeoutMs)
-        if (Array.isArray(res?.configOptions)) current = res.configOptions
-      } catch (error) {
-        if (signal.aborted || isAuthError(error)) throw error
+      const res = await abortableRpc(rpc, 'session/set_config_option',
+        { sessionId: childId, configId: id, value }, signal, controller.controlTimeoutMs)
+      current = res?.configOptions
+      if (childMode(current)?.currentValue !== verifiedMode) {
+        throw new Error('同步侧问设置后无法确认权限模式，已中止请求。')
       }
     }
   }
@@ -309,7 +269,7 @@ export function createSideQuery(deps) {
 
       const cancelChild = () => {
         if (rpc && childId) {
-          try { void rpc.notify('session/cancel', { sessionId: childId }) } catch {}
+          try { void Promise.resolve(rpc.notify('session/cancel', { sessionId: childId })).catch(() => {}) } catch {}
         }
       }
 
@@ -403,8 +363,7 @@ export function createSideQuery(deps) {
               streamed += u.content.text
               options.onText?.(u.content.text)
             } else if (u?.sessionUpdate === 'tool_call' || u?.sessionUpdate === 'tool_call_update') {
-              // Strictly tool-less (Codex parity): cancel immediately if the
-              // side fork still attempts to invoke a tool.
+              // Tool notifications can arrive after execution has begun.
               toolAttempted = true
               cancelChild()
             }

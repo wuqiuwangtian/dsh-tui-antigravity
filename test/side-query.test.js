@@ -109,6 +109,7 @@ test('sideQuery aborts cleanly without cancelling main turn and unconditionally 
   const rpcLog = join(dir, 'rpc.log')
   const cleanLog = join(dir, 'clean.log')
   fixtureSetup(t, {
+    AGY_FIXTURE_CONFIG: JSON.stringify([{ id: 'mode', currentValue: 'default' }]),
     AGY_FIXTURE_SLOW_FORK: undefined,
     AGY_FIXTURE_RPC_LOG: rpcLog,
     AGY_FIXTURE_CLEAN_LOG: cleanLog,
@@ -236,6 +237,34 @@ test('sideQuery fails closed when permission downgrade fails or is ignored, and 
   assert.equal(okRes.answer, 'SIDE_ANSWER:fork-1')
   const okRpcs = await readRpcs(rpcLog)
   assert.ok(okRpcs.some(r => r.method === 'session/set_config_option' && r.sessionId === 'fork-1' && r.configId === 'mode' && r.value === 'default'))
+})
+
+test('sideQuery never prompts when the child mode cannot be verified', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'agy-side-unverified-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  fixtureSetup(t, { AGY_FIXTURE_CONFIG: undefined })
+  const session = await backend.open({ kind: 'create', cwd: dir }, { dataDir: dir })
+  t.after(() => session.dispose())
+  const calls = []
+  for (const scenario of ['missing', 'empty-response', 'model-reset']) {
+    const mode = { id: 'mode', currentValue: 'auto', options: [{ value: 'plan' }] }
+    const model = { id: 'model', currentValue: 'other', options: [{ value: 'preferred' }] }
+    session.option = id => id === 'model' ? { currentValue: 'preferred' } : undefined
+    session.rpc.request = async (method, params) => {
+      calls.push(method)
+      if (method === 'session/fork') return { sessionId: scenario,
+        configOptions: scenario === 'missing' ? [] : [mode, model] }
+      if (method === 'session/set_config_option' && scenario === 'model-reset') {
+        return { configOptions: [{ ...mode, currentValue: params.configId === 'mode' ? 'plan' : 'auto' }, model] }
+      }
+      return {}
+    }
+    const result = await session.capabilities.sideQuery.ask('do not send')
+    await session.sideQueries.flushCleanups()
+    assert.equal(result.answer, null)
+    assert.ok(!calls.includes('session/prompt'), scenario)
+    assert.match(result.error, /权限/)
+  }
 })
 
 test('sideQuery cleans up late-arriving fork after fork timeout and reports explicit errors when fork is unavailable', async t => {

@@ -99,7 +99,6 @@ export class Session {
       sessionId: () => this.id,
       rpc: () => this.rpc,
       skipPermissions: () => this.skipPermissions,
-      mode: () => this.option('mode')?.currentValue,
       model: () => this.option('model')?.currentValue,
       effort: () => this.option('thought_level')?.currentValue,
       closed: () => this.status === 'disposed' || this.disposing || !this.rpc || Boolean(this.authHint),
