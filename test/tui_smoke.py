@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 import pexpect
 import pyte
 
+from pty_cleanup import child_pgid, close_pty_tree
+
 profile = Path(os.environ["DSH_HOME"]).resolve()
 if not (profile / "profiles/dsh-tui").is_dir():
     raise SystemExit("DSH_HOME must contain a dsh-tui test profile with this plugin installed")
@@ -40,6 +42,7 @@ def run(work, test_home, executable, scenario, marker=None):
         env["PATH"] = str(test_home) + os.pathsep + env["PATH"]
     p = pexpect.spawn("dsh-tui", ["--backend", "antigravity"], cwd=str(work), env=env,
                       dimensions=(24, 80) if scenario == "login" else (45, 150), encoding="utf-8", codec_errors="replace")
+    pgid = child_pgid(p)
     screen = pyte.Screen(80, 24) if scenario == "login" else pyte.Screen(150, 45)
     stream = pyte.Stream(screen)
 
@@ -177,7 +180,7 @@ def run(work, test_home, executable, scenario, marker=None):
             wait("正在查询 /usage")
         print("PASS: real dsh-TUI " + scenario, flush=True)
     finally:
-        p.close(force=True)
+        close_pty_tree(p, pgid)
 
 
 args = argparse.ArgumentParser()

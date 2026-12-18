@@ -8,6 +8,8 @@ import time
 import pexpect
 import pyte
 
+from pty_cleanup import child_pgid, close_pty_tree
+
 for columns, rows in [(80, 24), (144, 52)]:
     with tempfile.TemporaryDirectory() as home:
         env = dict(os.environ, HOME=home, TERM="xterm-256color", DSH_TUI_LANG="en",
@@ -17,6 +19,7 @@ for columns, rows in [(80, 24), (144, 52)]:
         stream = pyte.Stream(screen)
         child = pexpect.spawn("dsh-tui", ["--backend", "antigravity"], env=env, cwd=home,
                               dimensions=(rows, columns), encoding="utf8", codec_errors="replace")
+        pgid = child_pgid(child)
         try:
             deadline = time.monotonic() + 40
             while time.monotonic() < deadline:
@@ -31,5 +34,5 @@ for columns, rows in [(80, 24), (144, 52)]:
             else:
                 raise AssertionError(f"Missing launchpad at {columns}×{rows}\n{text}")
         finally:
-            child.close(force=True)
+            close_pty_tree(child, pgid)
         print(f"PASS {columns}×{rows}")

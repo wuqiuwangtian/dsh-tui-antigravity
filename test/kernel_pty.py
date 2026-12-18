@@ -9,6 +9,8 @@ from pathlib import Path
 import pexpect
 import pyte
 
+from pty_cleanup import child_pgid, close_pty_tree
+
 profile = Path(os.environ["DSH_HOME"]).resolve()
 fixture = Path(__file__).with_name("agent.mjs").resolve()
 with tempfile.TemporaryDirectory() as home:
@@ -54,6 +56,7 @@ with tempfile.TemporaryDirectory() as home:
         encoding="utf8",
         codec_errors="replace",
     )
+    pgid = child_pgid(ch)
     screen = pyte.Screen(130, 40)
     stream = pyte.Stream(screen)
 
@@ -133,4 +136,4 @@ with tempfile.TemporaryDirectory() as home:
             assert load["skipPermissions"] == active
             print("PASS catalog to resume handoff", flush=True)
     finally:
-        ch.close(force=True)
+        close_pty_tree(ch, pgid)
