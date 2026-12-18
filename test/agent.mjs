@@ -117,11 +117,22 @@ for await (const line of createInterface({ input: process.stdin })) {
       send({ id, result: {} })
       break
     case 'session/set_config_option': {
-      const targetOpts = params?.sessionId && sideSessions.has(params.sessionId)
+      const isSide = Boolean(params?.sessionId && sideSessions.has(params.sessionId))
+      const targetOpts = isSide
         ? sideSessions.get(params.sessionId).configOptions
         : configOptions
       const option = targetOpts?.find(o => o.id === params.configId)
       if (!option) { send({ id, error: { code: -32602, message: 'Unknown option' } }); break }
+      if (isSide && params.configId === 'mode') {
+        if (process.env.AGY_FIXTURE_FAIL_SIDE_MODE === 'error') {
+          send({ id, error: { code: -32603, message: 'mode switch denied' } })
+          break
+        }
+        if (process.env.AGY_FIXTURE_FAIL_SIDE_MODE === 'noop') {
+          send({ id, result: { configOptions: targetOpts } })
+          break
+        }
+      }
       option.currentValue = params.value
       send({ id, result: { configOptions: targetOpts } })
       break
@@ -133,6 +144,13 @@ for await (const line of createInterface({ input: process.stdin })) {
         if (text.includes('side-slow')) {
           sidePrompting.set(targetSid, id)
           update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'HALF' } }, targetSid)
+          break
+        }
+        if (text.includes('side-tool-then-answer')) {
+          update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'BEFORE_TOOL' } }, targetSid)
+          update({ sessionUpdate: 'tool_call', toolCallId: 'side-tc-fast', kind: 'read', name: 'read_file', title: 'Read fast', status: 'completed' }, targetSid)
+          update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'AFTER_TOOL' } }, targetSid)
+          send({ id, result: { stopReason: 'end_turn' } })
           break
         }
         if (text.includes('side-tool-call')) {
