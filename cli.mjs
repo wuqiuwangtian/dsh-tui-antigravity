@@ -67,7 +67,7 @@ function runDoctor(asJson) {
     `dsh-tui  ${host.version ?? ''} ${labels[host.status]}`,
     ...(host.ok ? [`启动页  ${labels[host.brand]}    快捷命令  ${labels[host.shortcuts]}`] : []),
     host.brand === 'unsupported' ? '此版本可先使用 /kernel 切换，等待 UI 适配。' : '',
-    missing.length ? '已启用的补丁缺失。请用 /kernel 进入 Antigravity，输入 /agy repair。' : '',
+    missing.length ? '已启用的补丁缺失。请用 /kernel 进入 Antigravity+，输入 /agx repair。' : '',
     !hasGit ? '检查补丁状态需要 Git。' : '',
     report.ok ? '诊断通过。' : '请检查以上异常项。',
   ].filter(Boolean).join('\n'))

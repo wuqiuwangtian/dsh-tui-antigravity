@@ -97,9 +97,9 @@ def run(work, test_home, executable, scenario, marker=None):
             time.sleep(3)
         commands = {
             "stack": "/plan /grill-me Design a two-line greeting. Ask me to pick the audience first; after I answer, write an implementation plan for my review. Do not implement or run shell commands.",
-            "config": "/agy config", "usage": "/usage", "login": "/login", "accounts": "/login",
-            "skill": "/agy parity-word",
-            "timer": "/agy schedule Set a native one-shot timer for 10 seconds, then end this turn. "
+            "config": "/agx config", "usage": "/usage", "login": "/login", "accounts": "/login",
+            "skill": "/agx parity-word",
+            "timer": "/agx schedule Set a native one-shot timer for 10 seconds, then end this turn. "
                      "When it fires, read proof.txt in the current workspace with your file-reading tool. "
                      "Reply with WAKE- immediately followed by the file's contents, with no spaces. "
                      "Do not read the file before the timer fires. Do not use shell commands.",
@@ -153,7 +153,7 @@ def run(work, test_home, executable, scenario, marker=None):
         elif scenario in ("skill", "timer"):
             wait(("WAKE-" if scenario == "timer" else "") + marker, 90)
             if scenario == "timer":
-                p.send("/agy tasks")
+                p.send("/agx tasks")
                 time.sleep(0.35)
                 p.send("\r")
                 wait("计时器 · 已完成")

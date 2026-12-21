@@ -95,7 +95,7 @@ with tempfile.TemporaryDirectory() as home:
     try:
         wait("Say something")
         send("/ant")
-        wait("Switch to the Antigravity kernel")
+        wait("Switch to the Antigravity")
         send("\t")
         wait("/antigravity")
         send("\r")

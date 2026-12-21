@@ -133,7 +133,7 @@ test('quota reports use transcript rows, share the cache across aliases, and sup
     return row
   }
   assert.equal((await query('/usage')).label, '/usage')
-  assert.match((await query('/agy quota')).text, /缓存/)
+  assert.match((await query('/agx quota')).text, /缓存/)
   assert.equal(calls, 1)
   await query('/usage refresh')
   assert.equal(calls, 2)
@@ -154,10 +154,10 @@ test('task-bearing plan commands preserve the native prompt and block boundaries
   }
   s.update({ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'plan', description: 'plan' }] })
   s.capabilities.modes = {}
-  for (const prefix of ['/plan /grill-me ', '/agy plan /grill-me ', '/grill-me /plan ']) {
+  for (const prefix of ['/plan /grill-me ', '/agy plan /grill-me ', '/agx plan /grill-me ', '/grill-me /plan ']) {
     await s.submit({ clientMessageId: prefix, text: prefix + 'test', blocks: [{ type: 'text', text: prefix }, { type: 'text', text: 'test' }] })
     await s.active
-    assert.deepEqual(prompts.at(-1).map(b => b.text), [prefix.replace('/agy ', '/'), 'test'])
+    assert.deepEqual(prompts.at(-1).map(b => b.text), [prefix.replace(/^\/ag[xy] /, '/'), 'test'])
   }
 })
 
@@ -264,7 +264,7 @@ test('long reports can be paged without another query or question dialog', async
   await s.submit({ text: '/changelog', clientMessageId: 'one' })
   assert.match((await first).text, /1\/2 页/)
   const second = observe(s, 'user.message')
-  await s.submit({ text: '/agy changelog page 2', clientMessageId: 'two' })
+  await s.submit({ text: '/agx changelog page 2', clientMessageId: 'two' })
   assert.match((await second).text, /line-31/)
   assert.equal(calls, 1)
 })

@@ -108,7 +108,7 @@ export class Session {
       },
     })
     this.localCommands = Object.entries(reportLabels).map(([name, description]) => ({ name, description }))
-    this.localCommands.push({ name: 'artifacts', description: '预览当前会话的产物' }, { name: 'codesearch', description: '搜索工作区代码' }, { name: 'signin', description: '登录或切换已有 Google 账号' }, { name: 'agy', description: 'Antigravity 功能面板' }, { name: 'plan', description: '切换原生计划模式' })
+    this.localCommands.push({ name: 'artifacts', description: '预览当前会话的产物' }, { name: 'codesearch', description: '搜索工作区代码' }, { name: 'signin', description: '登录或切换已有 Google 账号' }, { name: 'agx', description: 'Antigravity+ 功能面板' }, { name: 'agy', description: '旧版宿主兼容入口，推荐 /agx' }, { name: 'plan', description: '切换原生计划模式' })
     this.nativeCommands = []
     this.commands = this.localCommands
     this.panels = new Panels(event => this.emit(event))
@@ -397,9 +397,9 @@ export class Session {
         '返回 dsh-TUI 时，退出 agy 后运行', 'dsh-tui --backend antigravity --resume ' + quote(this.id)].join('\n') }
     }
     if (name === 'commands') {
-      const native = this.nativeCommands.map(c => '/agy ' + c.name + '  ' + (c.description ?? ''))
+      const native = this.nativeCommands.map(c => '/agx ' + c.name + '  ' + (c.description ?? ''))
       return { text: ['当前会话 · ACP 原生命令', ...(native.length ? native : ['当前会话尚未上报原生命令。']),
-        '', '报告与管理 · /agy <名称>', ...Object.entries({ ...reportLabels, ...actionLabels }).map(([id, label]) => id + '  ' + label)].join('\n') }
+        '', '报告与管理 · /agx <名称>', ...Object.entries({ ...reportLabels, ...actionLabels }).map(([id, label]) => id + '  ' + label)].join('\n') }
     }
     if (name === 'tasks') {
       const status = { pending: '等待中', in_progress: '运行中', completed: '已完成', failed: '失败' }
@@ -428,7 +428,7 @@ export class Session {
   printPage(name, page) {
     const lines = this.reportPages.get(name)
     if (!lines) {
-      this.emit({ type: 'notice', level: 'info', text: '请先运行 /agy ' + name + '。' })
+      this.emit({ type: 'notice', level: 'info', text: '请先运行 /agx ' + name + '。' })
       return
     }
     const total = Math.ceil(lines.length / 24)
@@ -439,7 +439,7 @@ export class Session {
     const start = (page - 1) * 24
     const next = page < total ? page + 1 : page - 1
     this.outputReport(name, lines.slice(start, start + 24).join('\n') +
-      '\n第 ' + page + '/' + total + ' 页 · /agy ' + name + ' page ' + next)
+      '\n第 ' + page + '/' + total + ' 页 · /agx ' + name + ' page ' + next)
   }
 
   outputReport(name, text) {
@@ -926,7 +926,9 @@ export class Session {
     if (this.status === 'disposed') return { accepted: false, dropped: true, reason: 'Antigravity 会话已关闭。' }
     if (this.localAction) return { accepted: false, dropped: true, reason: '请先完成或关闭当前面板。' }
     let text = input.text.trim()
-    const rawName = text.replace(/^\/agy\s+/, '/').slice(1)
+    // New hosts own /agy. Keep the legacy alias when older hosts pass it through.
+    const namespace = /^\/(?:agx|agy)(?:\s+|$)/.exec(text)
+    const rawName = namespace ? text.slice(namespace[0].length) : text.slice(1)
     const page = /^([a-z]+)\s+page\s+(\d+)$/.exec(rawName)
     if (text.startsWith('/') && page && Object.hasOwn(reportLabels, page[1]) && !interactiveReports.has(page[1])) {
       this.pending({ claimed: [input.clientMessageId] })
@@ -938,12 +940,12 @@ export class Session {
     if (text.startsWith('/') && !quotaCommand && /^(usage|quota)\s/.test(rawName)) {
       return { accepted: false, dropped: true, reason: '请使用 /usage 或 /usage refresh。' }
     }
-    const search = /^\/(?:agy\s+)?(?:codesearch|cs)(?:\s+([\s\S]*))?$/.exec(text)
+    const search = /^\/(?:(?:agx|agy)\s+)?(?:codesearch|cs)(?:\s+([\s\S]*))?$/.exec(text)
     const panel = search ? 'codesearch' : name
-    const localPanel = search || text === '/artifacts' || (text.startsWith('/agy ') && Object.hasOwn(actionLabels, panel))
-    const signIn = text === '/agy login' || text === '/signin'
+    const localPanel = search || text === '/artifacts' || (namespace && Object.hasOwn(actionLabels, panel))
+    const signIn = (namespace && name === 'login') || text === '/signin'
     if (this.status !== 'idle' && text.startsWith('/') &&
-        (localPanel || signIn || text === '/agy' || Object.hasOwn(reportLabels, name))) {
+        (localPanel || signIn || (namespace && !name) || Object.hasOwn(reportLabels, name))) {
       return { accepted: false, dropped: true, reason: '请先结束当前回合，再打开 Antigravity 面板。' }
     }
     if (signIn) {
@@ -951,7 +953,7 @@ export class Session {
       void this.login()
       return { accepted: true }
     }
-    if (text === '/agy') {
+    if (namespace && !name) {
       this.pending({ claimed: [input.clientMessageId] })
       this.localAction = new AbortController()
       void this.showMenu(this.localAction)
@@ -975,14 +977,14 @@ export class Session {
       return { accepted: true }
     }
     if (this.authHint) return { accepted: false, dropped: true, reason: this.authHint }
-    if (/^\/agy\s/.test(text)) {
+    if (namespace) {
       const command = name.split(/\s+/, 1)[0]
       const modeSwitch = /^plan(?:\s+(?:on|off))?$/.test(name) && this.capabilities.modes
-      if (!modeSwitch && !this.nativeCommands.some(c => c.name === command)) return { accepted: false, dropped: true, reason: '当前 agy 未提供此命令。输入 /agy 查看可用面板。' }
+      if (!modeSwitch && !this.nativeCommands.some(c => c.name === command)) return { accepted: false, dropped: true, reason: '当前 agy 未提供此命令。输入 /agx 查看可用面板。' }
       text = '/' + name
       const blocks = input.blocks?.slice()
       const first = blocks?.findIndex(b => b.type === 'text') ?? -1
-      if (first >= 0) blocks[first] = { ...blocks[first], text: blocks[first].text.replace(/^\s*\/agy\s+/, '/') }
+      if (first >= 0) blocks[first] = { ...blocks[first], text: blocks[first].text.replace(/^\s*\/(?:agy|agx)\s+/, '/') }
       input = { ...input, text, blocks }
     }
     // Task-bearing /plan (including stacked commands) is expanded by agy.

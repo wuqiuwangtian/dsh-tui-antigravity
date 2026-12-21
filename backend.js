@@ -145,7 +145,7 @@ async function resume(target, dir, prefs) {
 
 export const backend = {
   id: 'antigravity',
-  descriptor: { label: 'Antigravity' },
+  descriptor: { label: 'Antigravity+' },
   async detect() {
     try {
       const patches = startupCheck()
@@ -153,7 +153,7 @@ export const backend = {
       await run(executable(), ['acp', '--help'], { timeout: 5000 })
       // The launchpad hides hint for available kernels, leaving only the version line.
       const state = await patches
-      const suffix = reminder(state) ? (state.error ? ' · 补丁异常 /kernel' : ' · 缺补丁 /agy repair') : ''
+      const suffix = reminder(state) ? (state.error ? ' · 补丁异常 /kernel' : ' · 缺补丁 /agx repair') : ''
       return { installed: true, version: stdout.trim() + suffix, auth: 'unknown', loginInSession: true }
     } catch { return { installed: false, hint: 'Install Antigravity CLI with ACP support (agy acp --help).' } }
   },

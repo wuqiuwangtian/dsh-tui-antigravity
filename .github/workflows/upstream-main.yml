@@ -1,0 +1,30 @@
+name: Upstream main coexistence
+on:
+  schedule:
+    - cron: '47 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  coexistence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund tsx@4.23.15
+      - uses: actions/checkout@v4
+        with:
+          repository: ccch1mneyyy/dsh-TUI
+          ref: main
+          path: upstream
+          persist-credentials: false
+      - working-directory: upstream
+        run: |
+          git rev-parse HEAD
+          "$RUNNER_TEMP/tools/node_modules/.bin/tsx" ../test/upstream-main.mjs "$PWD"

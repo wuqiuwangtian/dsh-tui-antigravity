@@ -26,9 +26,9 @@
         "spec": {
           "id": "antigravity",
           "label": {
-            "text": "Antigravity"
+            "text": "Antigravity+"
           },
-          "shortLabel": "Antigravity",
+          "shortLabel": "Antigravity+",
           "product": "agy",
           "capabilities": [
             "native",

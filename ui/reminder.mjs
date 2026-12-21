@@ -36,7 +36,7 @@ export function startupCheck() {
 export function reminder(state) {
   if (!state?.expected.length) return
   if (state.error) return state.error + ' 可用 /kernel 切换。'
-  if (state.missing.length) return state.missing.map(key => labels[key]).join('、') + ' 补丁缺失。输入 /agy repair 修复，或用 /kernel 切换。'
+  if (state.missing.length) return state.missing.map(key => labels[key]).join('、') + ' 补丁缺失。输入 /agx repair 修复，或用 /kernel 切换。'
 }
 
 export async function notifyOnce(session) {

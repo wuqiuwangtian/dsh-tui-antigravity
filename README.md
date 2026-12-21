@@ -1,5 +1,7 @@
 # dsh-tui-antigravity
 
+> **源码版与稳定版**　源码版显示为 Antigravity+，使用 `/agx` 打开管理菜单，内核 ID 仍为 `antigravity`。上游主分支的 `/agy` 用于切换到内置 `acp-agy`，带参数也会触发切换。可用 `/kernel antigravity` 切回增强版。下文安装示例针对 npm 0.2.1 与 dst 0.21.3，使用源码版请将管理命令前缀换成 `/agx`。
+
 在 dsh-tui 的终端界面中使用本机 Antigravity CLI。可以复用 Google 登录、用 `/usage` 看配额、审批工具调用，并在 dsh-tui 与官方 agy 之间续聊同一段历史。本项目由社区维护。
 
 ![Antigravity 在 dsh-tui 中的启动页](ui/previews/144x52.png)
