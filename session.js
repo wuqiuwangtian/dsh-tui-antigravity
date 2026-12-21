@@ -14,7 +14,7 @@ import { elicit } from './forms.js'
 import { formatDiffText, isNewFileDiff, toToolFileDiff } from './diff.js'
 import { localTranscriptImage, markdownImages, transcriptImage } from './images.js'
 import { Panels } from './panels.js'
-import { readReport, reports } from './reports.js'
+import { parseAcpQuota, readReport, reports } from './reports.js'
 import { discardWarm, prepareNext, retireSession } from './prewarm.js'
 import { createSideQuery } from './side-query.js'
 import { googleLogin } from './login.js'
@@ -137,6 +137,7 @@ export class Session {
 
   async open(target, rpc) {
     this.id = target.sessionId
+    this.quotaIdentity = await credentialStamp()
     this.rpc = rpc ?? await this.connectAgent()
     try {
       const loading = target.kind === 'resume'
@@ -213,7 +214,7 @@ export class Session {
   }
 
   elicit(request, signal) {
-    if (this.authHint || request.sessionId !== this.id || this.disposing || this.cancelling) return { action: 'cancel' }
+    if (this.quotaRequest || this.authHint || request.sessionId !== this.id || this.disposing || this.cancelling) return { action: 'cancel' }
     return elicit(this.panels, request, signal)
   }
 
@@ -239,6 +240,7 @@ export class Session {
     }
     retireSession(this)
     this.sideQueries.reset()
+    const identity = await credentialStamp()
     const next = await this.connectAgent(directories, u => {
       if (attached) this.update(u)
       else if (u.sessionUpdate === 'available_commands_update') catalog = u
@@ -269,6 +271,7 @@ export class Session {
       this.configure(data.configOptions ?? [])
       await this.applySavedPrefs(activePrefs, next)
       this.rpc = next
+      this.quotaIdentity = identity
       this.authHint = undefined
       this.capabilities.sideQuery = this.sideQueries.capability
       attached = true
@@ -449,6 +452,41 @@ export class Session {
       seq, id, anchor: id, time: Date.now(), text, blocks: [{ type: 'text', text }] })
   }
 
+  async acpQuota(stamp, signal) {
+    // Commands commonly arrive just after session/new. Wait only on a
+    // credentialed connection, without delaying ordinary submissions.
+    if (stamp && stamp === this.quotaIdentity && !this.nativeCommands.length && !this.authHint) {
+      const limit = AbortSignal.any([signal, AbortSignal.timeout(1200)])
+      try {
+        await abortable(new Promise(resolve => { this.commandsReady = resolve }), limit)
+      } catch { return }
+      finally { this.commandsReady = undefined }
+    }
+    // Avoid invoking a custom workflow based on its name alone.
+    const commands = this.nativeCommands.filter(c => c.name === 'usage')
+    if (signal.aborted || !stamp || stamp !== this.quotaIdentity || this.status !== 'idle' || this.active ||
+        this.localAction || this.authHint || this.quotaRequest || this.disposing ||
+        commands.length !== 1 || commands[0].description !== 'Show session token usage and account quota') return
+    const rpc = this.rpc
+    const sessionId = this.id
+    const query = { rpc, signal }
+    this.quotaRequest = query
+    // ACP cancellation is cooperative. Keep the prompt slot until the actual
+    // response, even if the local report already fell back to headless mode.
+    const limit = AbortSignal.any([signal, AbortSignal.timeout(5000)])
+    const cancel = () => { void rpc.notify('session/cancel', { sessionId }).catch(() => {}) }
+    limit.addEventListener('abort', cancel, { once: true })
+    query.done = rpc.request('session/prompt', { sessionId, prompt: [{ type: 'text', text: '/usage' }] })
+      .then(result => result.stopReason === 'end_turn' && !result.usage ? query.report : undefined)
+      .catch(() => undefined)
+      .finally(() => {
+        limit.removeEventListener('abort', cancel)
+        if (this.quotaRequest === query) this.quotaRequest = undefined
+      })
+    const report = await abortable(query.done, limit).catch(() => undefined)
+    if (report && stamp === await credentialStamp() && rpc === this.rpc) return report
+  }
+
   async printReport(name, refresh = false) {
     const key = name === 'quota' ? 'usage' : name
     if (this.reportQueries.has(key)) {
@@ -465,7 +503,9 @@ export class Session {
       if (query.signal.aborted) return
       const cached = this.lastQuota
       const reuse = key === 'usage' && stamp !== undefined && !refresh && cached && cached.stamp === stamp && Date.now() - cached.at < quotaCacheMs
-      const report = reuse ? cached.report : await this.report(key, query.signal)
+      const fast = !reuse && key === 'usage' ? await this.acpQuota(stamp, query.signal) : undefined
+      if (query.signal.aborted) return
+      const report = reuse ? cached.report : fast ?? await this.report(key, query.signal)
       if (query.signal.aborted) return
       let text = report.text
       if (key === 'usage') {
@@ -621,6 +661,7 @@ export class Session {
     }
   }
   async setOption(id, value) {
+    if (this.quotaRequest) throw new Error('请等待配额查询结束。')
     if (this.authHint) throw new Error(this.authHint)
     if (id === 'mode') {
       if (!this.modeChoices().some(o => o.id === value)) throw new Error('Unavailable Antigravity option')
@@ -764,6 +805,13 @@ export class Session {
   }
   update(u) {
     if (this.status === 'disposed' || this.authHint) return
+    if (this.quotaRequest && this.quotaRequest.rpc === this.rpc && u.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text') {
+      const text = u.content.text
+      if (typeof text === 'string' && /^### Session\r?\n/.test(text) && text.includes('### Quota')) {
+        this.quotaRequest.report = parseAcpQuota(text)
+        return
+      }
+    }
     const messageChunk = u.sessionUpdate === 'agent_message_chunk' || u.sessionUpdate === 'agent_thought_chunk'
     if (messageChunk || u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update') this.flushReplayUser()
     if (messageChunk && u.messageId && u.messageId !== this.messageId) {
@@ -803,6 +851,7 @@ export class Session {
       case 'available_commands_update': {
         const available = Array.isArray(u.availableCommands) ? u.availableCommands : []
         this.nativeCommands = available
+        this.commandsReady?.()
         if (this.nativeCommands.some(c => c.name === 'compact')) {
           this.capabilities.compact = { run: async () => {
             const result = await this.submit({ text: '/compact', clientMessageId: randomUUID() })
@@ -891,7 +940,7 @@ export class Session {
   }
 
   permission({ sessionId, toolCall, options }, signal) {
-    if (this.authHint || sessionId !== this.id || this.status === 'disposed' || this.cancelling || signal?.aborted) return cancelled()
+    if (this.quotaRequest || this.authHint || sessionId !== this.id || this.status === 'disposed' || this.cancelling || signal?.aborted) return cancelled()
     const kinds = { allow_once: 'allow-once', allow_always: 'allow-always', reject_once: 'reject' }
     const choices = options.filter(o => kinds[o.kind]).map(o => ({ id: o.optionId, label: o.name, kind: kinds[o.kind] }))
     if (!choices.some(o => o.kind === 'reject')) choices.unshift({ id: '', label: 'Cancel', kind: 'reject' })
@@ -923,6 +972,12 @@ export class Session {
   dismiss() { for (const id of this.permissions.keys()) this.respond(id) }
 
   async submit(input, placement = 'turn') {
+    const quota = this.quotaRequest
+    if (quota && quota.rpc === this.rpc && !/^\/(?:(?:agx|agy)\s+)?(?:usage|quota)(?:\s+refresh)?$/.test(input.text.trim())) {
+      await abortable(quota.done, AbortSignal.timeout(5500)).catch(() => {})
+      if (quota.signal.aborted) return { accepted: false, dropped: true, reason: '配额查询已取消，请重新发送。' }
+      if (this.quotaRequest === quota) return { accepted: false, dropped: true, reason: '配额请求尚未结束，请稍后重试或使用 /new。' }
+    }
     if (this.status === 'disposed') return { accepted: false, dropped: true, reason: 'Antigravity 会话已关闭。' }
     if (this.localAction) return { accepted: false, dropped: true, reason: '请先完成或关闭当前面板。' }
     let text = input.text.trim()

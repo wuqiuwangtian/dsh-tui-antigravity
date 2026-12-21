@@ -46,14 +46,22 @@ def run(work, test_home, executable, scenario, marker=None):
     screen = pyte.Screen(80, 24) if scenario == "login" else pyte.Screen(150, 45)
     stream = pyte.Stream(screen)
 
-    def wait(label, seconds=35):
+    def screen_text():
+        # pyte.display indexes an empty continuation cell during partial CJK
+        # redraws. Read its cell data directly, preserving blank columns.
+        return "\n".join(
+            "".join(screen.buffer[y][x].data for x in range(screen.columns))
+            for y in range(screen.lines)
+        )
+
+    def wait(label, seconds=35, count=1):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             try:
                 stream.feed(p.read_nonblocking(65536, timeout=0.2))
             except pexpect.TIMEOUT:
                 pass
-            if label in "\n".join(screen.display):
+            if screen_text().count(label) >= count:
                 return
         raise AssertionError("Missing UI label: " + label)
 
@@ -85,7 +93,7 @@ def run(work, test_home, executable, scenario, marker=None):
                     stream.feed(p.read_nonblocking(65536, timeout=0.2))
                 except pexpect.TIMEOUT:
                     pass
-                visible = "\n".join(screen.display)
+                visible = screen_text()
                 if "/usage refresh 重新查询" in visible:
                     break
                 if "⌘ /usage" in visible and time.monotonic() >= retry:
@@ -134,7 +142,7 @@ def run(work, test_home, executable, scenario, marker=None):
                 if any(f.stat().st_size for f in brain.glob("*/*plan*.md")):
                     assert not list(work.iterdir())
                     break
-                if "提问" in "\n".join(screen.display):
+                if "提问" in screen_text():
                     choose(0)
             else:
                 raise AssertionError("No native plan artifact after the interview: " + str([p.name for p in brain.glob("*/*.md")]))
@@ -173,11 +181,12 @@ def run(work, test_home, executable, scenario, marker=None):
             p.send("\x1b")
         else:
             wait("/usage refresh 重新查询")
-            assert "第 1/1 题" not in "\n".join(screen.display)
+            assert "第 1/1 题" not in screen_text()
             send("/quota")
             wait("缓存 ·")
             send("/usage refresh")
-            wait("正在查询 /usage")
+            # An ACP reply may beat the delayed loading notice. Wait for the second fresh result.
+            wait("查询于 ", count=2)
         print("PASS: real dsh-TUI " + scenario, flush=True)
     finally:
         close_pty_tree(p, pgid)

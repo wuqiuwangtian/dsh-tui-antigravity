@@ -74,3 +74,30 @@ export async function readReport(name, cwd, signal) {
   if (name === 'hooks' && Array.isArray(data.hooks) && !data.hooks.length) return { text: '当前没有配置 Hooks。' }
   return { text: result.response?.trim() || '官方 CLI 未返回内容。' }
 }
+
+// agy 1.6.1 returns one Markdown chunk for the built-in ACP /usage.
+// Accept only a complete set of buckets. Never guess a timezone from CST.
+export function parseAcpQuota(text) {
+  if (typeof text !== 'string' || text.length > 16384) return
+  const parts = text.trim().split(/\r?\n### Quota\r?\n/)
+  if (parts.length !== 2 || !/^### Session\r?\n/.test(parts[0])) return
+  const lines = [], windows = []
+  let group, empty = false
+  for (const line of parts[1].split(/\r?\n/)) {
+    const title = /^- \*\*([^*]+)\*\*$/.exec(line)
+    if (title) {
+      if (empty) return
+      group = title[1]
+      lines.push(group)
+      empty = true
+      continue
+    }
+    const bucket = /^  - ([^:]+): (\d{1,3})%(?: \(resets ([^()]+)\))?$/.exec(line)
+    if (!group || !bucket || Number(bucket[2]) > 100) return
+    empty = false
+    const [, name, percent, reset] = bucket
+    lines.push('  ' + name + ' · 剩余 ' + percent + '%' + (reset ? ' · ' + reset + ' 重置' : ''))
+    windows.push({ name: group + ' · ' + name, utilization: (100 - Number(percent)) / 100 })
+  }
+  if (windows.length && !empty) return { text: lines.join('\n'), windows }
+}

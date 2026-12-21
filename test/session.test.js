@@ -1172,3 +1172,106 @@ test('steer handoff keeps the turn active across multiple steers, propagates han
   assert.match(end11.reason.message, /\/login/)
   assert.match(s.authHint, /\/login/)
 })
+
+async function quotaSession(t) {
+  const home = await mkdtemp(join(tmpdir(), 'acp-quota-'))
+  const previous = process.env.HOME
+  process.env.HOME = home
+  t.after(async () => { process.env.HOME = previous; await rm(home, { recursive: true, force: true }) })
+  const dir = join(home, '.gemini', 'antigravity-cli')
+  await mkdir(dir, { recursive: true })
+  const token = join(dir, 'antigravity-oauth-token')
+  await writeFile(token, 'test identity')
+  const s = await start(t)
+  const advertise = (description = 'Show session token usage and account quota') =>
+    s.update({ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'usage', description }] })
+  const reply = (text = '### Session\n- Total tokens: 0\n\n### Quota\n- **Gemini**\n  - Week: 83% (resets 2026-12-27 13:11 CST)\n- **Other**\n  - Day: 0%') =>
+    s.update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
+  return { s, token, advertise, reply }
+}
+
+test('cold ACP quota waits for discovery, preserves reset text and serializes the next prompt', async t => {
+  const { s, advertise, reply } = await quotaSession(t)
+  const request = s.rpc.request
+  let finish, started
+  const ready = new Promise(resolve => { started = resolve })
+  const calls = []
+  s.rpc.request = async (method, params, opts) => {
+    if (method === 'session/prompt') {
+      calls.push(params.prompt[0].text)
+      if (calls.length === 1) {
+        reply()
+        return new Promise(resolve => { finish = resolve; started() })
+      }
+    }
+    return request(method, params, opts)
+  }
+  const row = observe(s, 'user.message', e => e.source === 'command-output')
+  const limit = observe(s, 'rate-limit')
+  await s.submit({ text: '/usage', clientMessageId: 'first' })
+  await new Promise(resolve => setTimeout(resolve, 30))
+  advertise()
+  await ready
+  const end = observe(s, 'turn.end')
+  const next = s.submit({ text: 'hello', clientMessageId: 'second' })
+  assert.deepEqual(calls, ['/usage'])
+  finish({ stopReason: 'end_turn' })
+  assert.ok((await next).accepted)
+  await end
+  assert.match((await row).text, /83% · 2026-12-27 13:11 CST 重置/)
+  assert.deepEqual((await limit).info.windows.map(w => w.utilization), [0.17, 1])
+  assert.deepEqual(calls, ['/usage', 'hello'])
+  const history = await s.history()
+  assert.equal(history.filter(e => e.type === 'turn.start').length, 1)
+  assert.ok(!JSON.stringify(history).includes('### Quota'))
+})
+
+test('workflow collisions, invalid ACP results and changed identity use verified headless quota', async t => {
+  const { s, advertise, token, reply } = await quotaSession(t)
+  let calls = 0
+  s.rpc.request = async () => {
+    calls++
+    reply('### Session\n### Quota\n- **Group**\n  - Day: 101%')
+    return { stopReason: 'end_turn' }
+  }
+  async function query() {
+    const row = observe(s, 'user.message', e => e.source === 'command-output')
+    await s.submit({ text: '/quota refresh', clientMessageId: 'refresh-' + calls })
+    assert.match((await row).text, /75%/)
+  }
+  advertise('custom workflow')
+  await query()
+  assert.equal(calls, 0)
+  advertise()
+  await query()
+  assert.equal(calls, 1)
+  await writeFile(token, 'different identity')
+  await query()
+  assert.equal(calls, 1)
+  assert.ok(!JSON.stringify(await s.history()).includes('101%'))
+})
+
+test('cancelling an ACP quota lookup keeps the slot until confirmation and drops late results', async t => {
+  const { s, advertise, reply } = await quotaSession(t)
+  advertise()
+  const realRequest = s.rpc.request
+  let started, finish, cancelled = 0
+  const ready = new Promise(resolve => { started = resolve })
+  s.rpc.request = () => new Promise(resolve => { finish = resolve; started() })
+  s.rpc.notify = async method => { if (method === 'session/cancel') cancelled++ }
+  await s.submit({ text: '/usage', clientMessageId: 'q' })
+  await ready
+  const pending = s.submit({ text: 'during', clientMessageId: 'cancelled' })
+  await s.cancel('user')
+  assert.equal(cancelled, 1)
+  assert.ok(s.quotaRequest)
+  reply()
+  finish({ stopReason: 'cancelled' })
+  assert.equal((await pending).accepted, false)
+  assert.equal(s.lastQuota, undefined)
+  assert.ok(!(await s.history()).some(e => e.source === 'command-output' || e.type === 'turn.start'))
+  s.rpc.request = realRequest
+  const end = observe(s, 'turn.end')
+  assert.ok((await s.submit({ text: 'after', clientMessageId: 'next' })).accepted)
+  await end
+})
