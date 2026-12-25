@@ -1,4 +1,4 @@
-// Run on an unpacked, pristine 0.21.1 host, never modify the provided tree.
+// Run on an unpacked, pristine 0.21.4 host, never modify the provided tree.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -18,7 +18,7 @@ try {
   const trees = [join(dir, 'reviewed'), join(dir, 'generated')]
   for (const tree of trees) cpSync(join(original, 'lib/bundle'), join(tree, 'lib/bundle'), { recursive: true })
   for (const name of ['dsh-tui', 'kernel-shortcuts']) {
-    const file = name + '-0.21.1.patch'
+    const file = name + '-0.21.4.patch'
     execFileSync('git', ['apply', join(repo, 'ui', file)], { cwd: trees[0] })
     execFileSync('git', ['apply', join(dir, 'baseline', file)], { cwd: trees[1] })
     execFileSync('diff', ['-qr', ...trees])
@@ -28,14 +28,14 @@ try {
   writeFileSync(join(copy, 'package.json'), JSON.stringify({ name: '@deepseek-harness-tui/dsh-tui', version: '0.21.99' }))
   const chunks = join(copy, 'lib/bundle/chunks')
   const newFile = join(chunks, 'chunk-TEST1234.js')
-  renameSync(join(chunks, 'chunk-QXQ7PYWR.js'), newFile)
+  renameSync(join(chunks, 'chunk-QVF4LUFG.js'), newFile)
   const code = readFileSync(newFile, 'utf8')
   writeFileSync(newFile, '// harmless offset\n' + code)
   generate(copy, 'candidate')
   const patch = join(dir, 'candidate/kernel-shortcuts-0.21.99.patch')
   const diff = readFileSync(patch, 'utf8')
   assert.match(diff, /import .*getLang.*chunk-TEST1234\.js/)
-  assert.doesNotMatch(diff, /chunk-QXQ7PYWR/)
+  assert.doesNotMatch(diff, /chunk-QVF4LUFG/)
   execFileSync('git', ['apply', '--check', patch], { cwd: copy })
   writeFileSync(newFile, code.replace('supervisor-hint-list-backend', 'renamed-hint'))
   assert.throws(() => generate(copy, 'drift'), /missing or ambiguous context/)

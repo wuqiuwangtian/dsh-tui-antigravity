@@ -1,6 +1,6 @@
 # dsh-tui-antigravity
 
-> **源码版与稳定版**　源码版显示为 Antigravity+，使用 `/agx` 打开管理菜单，内核 ID 仍为 `antigravity`。上游主分支的 `/agy` 用于切换到内置 `acp-agy`，带参数也会触发切换。可用 `/kernel antigravity` 切回增强版。下文安装示例针对 npm 0.2.1 与 dst 0.21.3，使用源码版请将管理命令前缀换成 `/agx`。
+> **从 0.2.x 升级**　插件现在显示为 **Antigravity+**，内核 ID 仍为 `antigravity`。dst 0.21.4 起，`/agy`（含带参数的形式）会切换到内置 Antigravity。用 `/kernel antigravity` 进入增强版，启用快捷命令补丁后也可用 `/antigravity`。请将旧的管理命令前缀改为 `/agx`，例如 `/agx repair`。
 
 在 dsh-tui 的终端界面中使用本机 Antigravity CLI。可以复用 Google 登录、用 `/usage` 看配额、审批工具调用，并在 dsh-tui 与官方 agy 之间续聊同一段历史。本项目由社区维护。
 
@@ -8,26 +8,27 @@
 
 ## 安装
 
-v0.2.1 在 WSL、dsh-tui 0.21.3、dsh 0.3.0-rc.2 和 agy 1.5.31 上验收。先确保当前终端能运行 `dsh-tui`、`dsh`、`pnpm` 和 `agy acp --help`。Node.js 版本遵循 dsh-tui 的要求。首次使用 dsh-tui，请先单独启动一次，完成宿主初始化后退出。
+v0.3.0 在 WSL、dsh-tui 0.21.4、dsh 0.3.0-rc.5 和 agy 1.6.4 上验收。先确保当前终端能运行 `dsh-tui`、`dsh`、`pnpm` 和 `agy acp --help`。Node.js 版本遵循 dsh-tui 的要求。首次使用 dsh-tui，请先单独启动一次，完成宿主初始化后退出。
 
 ```sh
-dsh plugin --profile dsh-tui add dsh-tui-antigravity@0.2.1
+dsh plugin --profile dsh-tui add dsh-tui-antigravity@0.3.0
 dsh-tui --backend antigravity
 ```
 
-建议指定版本号，避免新版本发布后 pnpm 暂时选中旧版。若 npm 下载节点返回 404，也可以从 [GitHub Release](https://github.com/wuqiuwangtian/dsh-tui-antigravity/releases/tag/v0.2.1) 安装同一份包。
+建议指定版本号，避免新版本发布后 pnpm 暂时选中旧版。若 npm 下载节点返回 404，也可以从 [GitHub Release](https://github.com/wuqiuwangtian/dsh-tui-antigravity/releases/tag/v0.3.0) 安装同一份包。
 
 ```sh
-dsh plugin --profile dsh-tui add https://github.com/wuqiuwangtian/dsh-tui-antigravity/releases/download/v0.2.1/dsh-tui-antigravity-0.2.1.tgz
+dsh plugin --profile dsh-tui add https://github.com/wuqiuwangtian/dsh-tui-antigravity/releases/download/v0.3.0/dsh-tui-antigravity-0.3.0.tgz
 ```
 
-已登录 agy 的用户可以直接发送第一句话，随后输入 `/usage` 检查配额。首次登录时输入 `/login`，按提示完成 Google 授权，回到 TUI 输入 `/new`。浏览器未弹出时，登录页提供打开和复制链接入口。后续也可从启动页或 `/kernel` 选择 Antigravity。
+已登录 agy 的用户可以直接发送第一句话，随后输入 `/usage` 检查配额。首次登录时输入 `/login`，按提示完成 Google 授权，回到 TUI 输入 `/new`。浏览器未弹出时，登录页提供打开和复制链接入口。后续也可从启动页或 `/kernel` 选择 Antigravity+。
 
 ## 常用功能
 
-- **看配额**：输入 `/usage` 或 `/quota`，结果直接显示在聊天记录里。同一会话在 60 秒内可复用上次的结果；输入 `/usage refresh` 可立即重新查询。首次查询耗时取决于 agy 返回实时配额的速度。
+- **侧问和摘要**：用 `/btw 问题` 或 `/recap` 在支持分叉的 agy 中发起临时分支查询，消耗模型额度。
+- **看配额**：输入 `/usage` 或 `/quota`，结果直接显示在聊天记录里。同一会话在 60 秒内可复用上次的结果；输入 `/usage refresh` 可立即重新查询。优先复用空闲 ACP 连接，无法识别命令或结果时回退到独立 CLI 查询。
 - **边访谈边做计划**：输入 `/plan /grill-me 为新用户设计欢迎页`。agy 会提问并根据回答生成待审阅的计划。访谈中可以选推荐项，也可以填写自己的答案。
-- **查原生命令**：`/agy commands` 列出当前会话可用的命令。宿主有同名命令时，可用 `/agy hooks` 等形式指定 agy。长报告在末尾显示翻页命令。
+- **查原生命令**：`/agx commands` 列出当前会话可用的命令。宿主有同名命令时，可用 `/agx hooks` 等形式指定 agy。长报告在末尾显示翻页命令。
 
 ## 实验功能：加快会话切换
 
@@ -46,7 +47,7 @@ dsh plugin --profile dsh-tui add https://github.com/wuqiuwangtian/dsh-tui-antigr
 
 ## 诊断与管理 UI 补丁
 
-从 v0.2.0 起，可运行 `npx dsh-tui-antigravity@0.2.1 doctor` 检查环境。也可直接使用已安装插件中的工具，避免重复下载。
+从 v0.2.0 起，可运行 `npx dsh-tui-antigravity@0.3.0 doctor` 检查环境。也可直接使用已安装插件中的工具，避免重复下载。
 
 ```sh
 tool="${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui/node_modules/dsh-tui-antigravity/cli.mjs"
@@ -54,7 +55,7 @@ node "$tool" doctor
 node "$tool" doctor --json
 ```
 
-诊断会检查插件、dsh-tui、Git、agy 版本与 ACP 命令入口，以及两项补丁状态。不会发送对话或测试 Google 登录。从未启用的可选补丁不影响诊断结果。v0.2.1 会将已启用但丢失的补丁报告为 `brand_missing` 或 `shortcuts_missing`，并返回非零退出码。工具缺失、版本未适配或文件无法识别时返回非零退出码。
+诊断会检查插件、dsh-tui、Git、agy 版本与 ACP 命令入口，以及两项补丁状态。不会发送对话或测试 Google 登录。从未启用的可选补丁不影响诊断结果。插件会将已启用但丢失的补丁报告为 `brand_missing` 或 `shortcuts_missing`，并返回非零退出码。工具缺失、版本未适配或文件无法识别时返回非零退出码。
 
 退出 dsh-tui 后选用以下操作。只想启用其中一项时，使用下文的独立脚本。
 
@@ -64,15 +65,15 @@ node "$tool" doctor --json
 | `node "$tool" repair` | 宿主重装后重新启用两项，保留已安装项，不覆盖无法识别的文件 |
 | `node "$tool" uninstall-ui` | 撤销两项补丁，保留后端和会话 |
 
-### 宿主更新后的提醒与修复（v0.2.1）
+### 宿主更新后的提醒与修复
 
-启动时插件检查当前 profile，发现原先启用的补丁缺失，会在启动页 Antigravity 版本旁提示，并在进入 Antigravity 会话时提醒一次。
+启动时插件检查当前 profile，发现原先启用的补丁缺失，会在启动页 Antigravity+ 版本旁提示，并在进入 Antigravity+ 会话时提醒一次。
 
-1. 如果 `/antigravity` 失效，用 `/kernel` 选择 Antigravity。
-2. 输入 `/agy repair`，核对版本和补丁列表，选择「确认应用」。默认选中「取消」。宿主版本未适配或文件无法识别时停止。
+1. 如果 `/antigravity` 失效，用 `/kernel` 选择 Antigravity+。
+2. 输入 `/agx repair`，核对版本和补丁列表，选择「确认应用」。默认选中「取消」。宿主版本未适配或文件无法识别时停止。
 3. 看到验证成功提示后，重启 dsh-tui。无需重装插件。
 
-插件用 profile 目录下的 `.antigravity-brand` 和 `.antigravity-shortcuts` 分别记住启用状态。只用一项就只恢复该项。用新版脚本撤销后不再提醒。已有补丁会在首次检查时登记。如果更新插件前补丁就已丢失，首次需手动输入 `/agy repair`，没有记录时会询问是否启用两项。终端里的 `node "$tool" repair` 仍会启用两项。
+插件用 profile 目录下的 `.antigravity-brand` 和 `.antigravity-shortcuts` 分别记住启用状态。只用一项就只恢复该项。用新版脚本撤销后不再提醒。已有补丁会在首次检查时登记。如果更新插件前补丁就已丢失，首次需手动输入 `/agx repair`，没有记录时会询问是否启用两项。终端里的 `node "$tool" repair` 仍会启用两项。
 
 ## 启用配套启动页
 
@@ -84,19 +85,19 @@ sh "$plugin_dir/ui/brand.sh"
 dsh-tui --backend antigravity
 ```
 
-v0.2.1 的 UI 补丁支持 dsh-tui 0.20.2、0.21.1、0.21.2 和 0.21.3。npm 0.1.1 的启动页仅支持 0.20.2。其他版本可先使用默认界面。宿主升级或重装后可用 `/agy repair` 恢复已登记的补丁。
+v0.3.0 的 UI 补丁支持 dsh-tui 0.20.2、0.21.1、0.21.2、0.21.3 和 0.21.4。npm 0.1.1 的启动页仅支持 0.20.2。其他版本可先使用默认界面。宿主升级或重装后可用 `/agx repair` 恢复已登记的补丁。
 
 ## 内核快捷切换与会话删除指引
 
-快捷命令补丁支持 dsh-tui 0.20.2、0.21.1、0.21.2 和 0.21.3。安装 v0.2.1 后，可单独启用这两项交互（独立于启动页配色）。在 WSL 中运行以下命令，然后重新打开 dsh-tui。
+快捷命令补丁支持 dsh-tui 0.20.2、0.21.1、0.21.2、0.21.3 和 0.21.4。安装 v0.3.0 后，可单独启用这两项交互（独立于启动页配色）。在 WSL 中运行以下命令，然后重新打开 dsh-tui。
 
 ```sh
 sh "${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui/node_modules/dsh-tui-antigravity/ui/kernel-shortcuts.sh"
 ```
 
-在启动页或聊天框输入 `/ant`，选中 `/antigravity` 后按 Tab 补全、回车切换。也可直接输入 `/Antigravity`。在 Antigravity 中，`/agy` 打开功能面板。在 `/resume` 的会话列表中选中一条对话并按 Ctrl+D，可查看官方 agy 的删除步骤。撤销宿主补丁时，给上面的脚本加 `remove` 参数。
+在启动页或聊天框输入 `/ant`，选中 `/antigravity` 后按 Tab 补全、回车切换。也可直接输入 `/Antigravity`。在 Antigravity+ 中，`/agx` 打开功能面板。在 `/resume` 的会话列表中选中一条对话并按 Ctrl+D，可查看官方 agy 的删除步骤。撤销宿主补丁时，给上面的脚本加 `remove` 参数。
 
-在 0.21.1、0.21.2 和 0.21.3 上，两个脚本会先在临时副本中撤销已识别的补丁并核对原始文件。如果版本或文件内容不匹配，脚本会在写入前停止。可先通过 `/kernel` 或 `dsh-tui --backend antigravity` 使用后端。请保留其他本地修改，避免手动绕过校验。
+在 0.21.1、0.21.2、0.21.3 和 0.21.4 上，两个脚本会先在临时副本中撤销已识别的补丁并核对原始文件。如果版本或文件内容不匹配，脚本会在写入前停止。可先通过 `/kernel` 或 `dsh-tui --backend antigravity` 使用后端。请保留其他本地修改，避免手动绕过校验。
 
 ## 卸载
 
@@ -112,7 +113,7 @@ dsh plugin --profile dsh-tui remove dsh-tui-antigravity
 
 ## 使用与反馈
 
-- 用 `/agy` 打开 Antigravity 功能菜单，使用 `dsh-tui --backend antigravity --resume <id>` 恢复会话。可通过 `ANTIGRAVITY_EXECUTABLE` 指定 agy 的绝对路径。
+- 用 `/agx` 打开 Antigravity 功能菜单，使用 `dsh-tui --backend antigravity --resume <id>` 恢复会话。可通过 `ANTIGRAVITY_EXECUTABLE` 指定 agy 的绝对路径。
 - 原生会话改名、分叉和删除等操作仍需在官方 CLI 中完成。Windows 原生和 macOS 端到端流程、两个真实 Google 账号切换尚待实测。详见[功能与限制](docs/usage.md)和[验收记录](docs/verification.md)。
 - [提交问题](https://github.com/wuqiuwangtian/dsh-tui-antigravity/issues)时请附系统、终端、dsh-tui 和 agy 的版本，以及出现问题的步骤。贴日志前请删去授权链接、令牌、账号和私有路径。
 
@@ -122,6 +123,7 @@ dsh plugin --profile dsh-tui remove dsh-tui-antigravity
 
 | 组件 | 已验证版本 | 验证范围 |
 | --- | --- | --- |
+| dsh-tui 与可选补丁 | 0.21.4 | WSL、dsh 0.3.0-rc.5、agy 1.6.4，双内核共存、补全、删除指引、启动页和撤销 |
 | dsh-tui 后端 | 0.21.3 | WSL、dsh 0.3.0-rc.2，隔离安装、模拟账号切换和会话回归 |
 | 可选启动页与快捷命令 | 0.21.3 | 80×24 和 144×52 字符回退、双向切换、Ctrl+D 指引、预热、补丁恢复与撤销 |
 | agy | 1.5.31 | ACP 握手、真实对话、原生 CLI 续聊与历史恢复，见[验收记录](docs/verification.md) |

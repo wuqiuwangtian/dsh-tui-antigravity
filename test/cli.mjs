@@ -1,4 +1,4 @@
-// Exercise the installed bin with an isolated profile and an unpacked 0.21.1 host.
+// Exercise the installed bin with an isolated profile and an unpacked 0.21.4 host.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, readFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'

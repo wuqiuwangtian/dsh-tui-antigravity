@@ -1,5 +1,12 @@
 # 开发基线与验收记录
 
+## v0.3.0（WSL，dsh-tui 0.21.4，dsh 0.3.0-rc.5，agy 1.6.4）
+
+- 插件显示为 Antigravity+，保留内核 ID `antigravity`。在隔离 profile 中用真实 agy 验证插件 `/usage`、缓存、刷新和 `/agx config`，以及内置 `/agy` 和原生配额。切换后需等目标内核就绪再查询。登录入口通过模拟浏览器验证，双账号切换使用模拟身份。
+- 单测 81 项，打包后的会话测试 42 项。快捷命令使用新版 `completeSlashInput`，透传光标位置，仅当整行是命令名时追加内核补全。用真实 agy 验证从内置会话切回插件，加入模拟 `/antigravity-guide` 与 `/antigravity` 同前缀的回归，检查切换不触发额外模型请求。测试 Tab、混合大小写、Codex 往返切换、两种预热、Ctrl+D 原生删除指引和完全权限下的 `/new`。
+- 80×24 与 144×52 终端字符回退通过。测试两种安装顺序、重复安装、撤销后文件哈希、用户修改保护、版本不匹配拒绝写入和 CLI 修复。补丁生成基线升级到 0.21.4。旧版宿主保留之前验收的补丁。
+- 侧问、摘要、跨内核恢复与配额加速的早期实测数据见仓库中的 [共存记录](https://github.com/wuqiuwangtian/dsh-tui-antigravity/blob/v0.3.0/docs/coexistence.md)。ACP 配额文本缺少独立 CLI 的零回合计数，遇到不匹配的结果会回退。Windows 原生、macOS 和两个真实 Google 账号切换未验收。
+
 ## v0.2.1（WSL，dsh-tui 0.21.3，dsh 0.3.0-rc.2，agy 1.5.31）
 
 - 隔离 profile 使用打包插件检查模拟登录和账号切换。真实 agy 在临时 HOME 中使用已有登录凭据，完成 ACP 对话、目录列表、原生 CLI 续聊和 ACP 历史恢复。未用两个真实 Google 账号切换。

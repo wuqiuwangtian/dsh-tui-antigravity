@@ -49,6 +49,7 @@ case "$1" in
       else
         python "$repo/test/kernel_pty.py"
       fi
+      if [[ -d lib/types/backends/acp ]]; then python "$repo/test/acp_shortcut_pty.py"; fi
       brand remove
       shortcuts remove
       snapshot >"$sandbox/after"

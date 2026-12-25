@@ -97,6 +97,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       mainOpened = true
       if (process.env.AGY_FIXTURE_FRESH_ID) sessionId = 'fresh-session'
+      if (process.env.AGY_FIXTURE_GUIDE) update({
+        sessionUpdate: 'available_commands_update',
+        availableCommands: [{ name: 'antigravity-guide', description: 'Fixture guide' }],
+      })
       send({ id, result: { sessionId, ...(configOptions ? { configOptions } : {}) } })
       break
     }

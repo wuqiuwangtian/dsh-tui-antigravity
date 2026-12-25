@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-const versions = ['0.21.1', '0.21.2', '0.21.3']
+const versions = ['0.21.1', '0.21.2', '0.21.3', '0.21.4']
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' })
 const status = installed => installed ? 'installed' : 'absent'
 

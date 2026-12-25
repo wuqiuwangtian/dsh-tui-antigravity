@@ -1,4 +1,4 @@
-// Rebase the reviewed 0.21.1 patches in a private Git index. Never write the
+// Rebase the reviewed 0.21.4 patches in a private Git index. Never write the
 // supplied host or enable a generated candidate for installation automatically.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -13,15 +13,15 @@ if (name !== '@deepseek-harness-tui/dsh-tui' || !/^0\.\d+\.\d+$/.test(version))
   throw Error('Expected stable dsh-tui 0.x package')
 
 const anchors = {
-  'SessionSupervisor-4D37IXBY.js': 'screens/SessionSupervisor.tsx',
-  'chunk-AEOITMBQ.js': 'dsh-adapter/backend-assembly.ts',
-  'chunk-CEJIK4NM.js': 'dsh-adapter/plugin-declaration.ts',
-  'chunk-H2MCR2C2.js': 'components/maidPortrait.tsx',
-  'chunk-HZQB4RS3.js': 'components/kernelCatalog.ts',
-  'chunk-NSAJXEOW.js': 'commands.ts',
-  'chunk-QXQ7PYWR.js': 'i18n.ts',
+  'SessionSupervisor-K7KXXCYN.js': 'screens/SessionSupervisor.tsx',
+  'chunk-JVFYJFWD.js': 'dsh-adapter/backend-assembly.ts',
+  'chunk-OCRFPWLE.js': 'dsh-adapter/plugin-declaration.ts',
+  'chunk-OO4LVX4E.js': 'components/maidPortrait.tsx',
+  'chunk-SWE3VCQK.js': 'components/kernelCatalog.ts',
+  'chunk-3UFTXGSN.js': 'commands.ts',
+  'chunk-QVF4LUFG.js': 'i18n.ts',
   'chunk-U7DTL7FC.js': 'branding.ts',
-  'chunk-V4OK6JUQ.js': 'channel/capabilities.ts',
+  'chunk-5RSMDQFP.js': 'channel/capabilities.ts',
   'chunk-ZZA7RZOI.js': 'components/splashFonts.ts',
   'chunk-INDE5HDV.js': 'channel/sanitize.ts',
 }
@@ -51,7 +51,7 @@ try {
   writeFileSync(join(root, plugin), readFileSync(join(host, plugin)))
   git('add', '-f', 'lib')
   for (const feature of ['dsh-tui', 'kernel-shortcuts']) {
-    const template = readFileSync(join(import.meta.dirname, '../ui', feature + '-0.21.1.patch'), 'utf8')
+    const template = readFileSync(join(import.meta.dirname, '../ui', feature + '-0.21.4.patch'), 'utf8')
     const patch = template.replace(/[\w-]+-[A-Z0-9]{8}\.js/g, file => mapping.get(file) ?? file)
     for (const part of patch.split(/^diff --git a\//m).slice(1)) {
       const file = part.split(' ')[0]
