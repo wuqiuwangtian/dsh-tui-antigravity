@@ -44,7 +44,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [backend, ui, agy]
+        component: [backend, ui]
+        dsh: ['0.3.0-rc.1', '0.3.0-rc.5', '0.4.0-rc.1']
+        include:
+          - component: agy
+            dsh: none
     env:
       HOST_VERSION: ${{ needs.discover.outputs.host }}
       PLUGIN_SPEC: dsh-tui-antigravity@${{ needs.discover.outputs.plugin }}
@@ -56,7 +60,7 @@ jobs:
         with:
           path: .compat-passed
           lookup-only: true
-          key: compat-${{ inputs.candidate && 'candidate' || 'registry' }}-${{ matrix.component }}-${{ github.sha }}-${{ needs.discover.outputs.plugin }}-${{ matrix.component == 'agy' && needs.discover.outputs.digest || needs.discover.outputs.host }}
+          key: compat-${{ inputs.candidate && 'candidate' || 'registry' }}-${{ matrix.component }}-${{ matrix.dsh }}-${{ github.sha }}-${{ needs.discover.outputs.plugin }}-${{ matrix.component == 'agy' && needs.discover.outputs.digest || needs.discover.outputs.host }}
       - uses: actions/setup-node@v4
         if: steps.previous.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
         with:
@@ -67,21 +71,22 @@ jobs:
           archive=$(npm pack --silent --pack-destination "$RUNNER_TEMP")
           echo "PLUGIN_SPEC=$RUNNER_TEMP/$archive" >> "$GITHUB_ENV"
       - name: Generate review candidates for an unrecognized host
-        if: matrix.component == 'ui' && hashFiles(format('ui/dsh-tui-{0}.patch', env.HOST_VERSION)) == ''
+        if: matrix.component == 'ui' && matrix.dsh == '0.4.0-rc.1' && hashFiles(format('ui/dsh-tui-{0}.patch', env.HOST_VERSION)) == ''
         run: |
           mkdir "$RUNNER_TEMP/new-host"
           archive=$(npm pack --silent --ignore-scripts "@deepseek-harness-tui/dsh-tui@$HOST_VERSION" --pack-destination "$RUNNER_TEMP")
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/new-host" --strip-components=1
           node scripts/generate-ui.mjs "$RUNNER_TEMP/new-host" "$RUNNER_TEMP/patches"
       - uses: actions/upload-artifact@v4
-        if: matrix.component == 'ui' && hashFiles(format('ui/dsh-tui-{0}.patch', env.HOST_VERSION)) == ''
+        if: matrix.component == 'ui' && matrix.dsh == '0.4.0-rc.1' && hashFiles(format('ui/dsh-tui-{0}.patch', env.HOST_VERSION)) == ''
         with:
           name: ui-review-${{ env.HOST_VERSION }}
           path: ${{ runner.temp }}/patches
       - name: Exercise the installed host and backend
         if: matrix.component != 'agy' && (steps.previous.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch')
         run: |
-          npm install -g @deepseek-ai/dsh@0.3.0-rc.1 pnpm@12.6.0
+          npm install -g "@deepseek-ai/dsh@${{ matrix.dsh }}" pnpm@12.6.0
+          test "$(dsh --version)" = "${{ matrix.dsh }}"
           if [[ "${{ matrix.component }}" == ui ]]; then npm install -g @openai/codex@0.177.4; fi
           python3 -m venv "$RUNNER_TEMP/venv"
           source "$RUNNER_TEMP/venv/bin/activate"

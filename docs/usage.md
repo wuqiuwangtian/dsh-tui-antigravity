@@ -1,6 +1,6 @@
 # Antigravity 使用手册
 
-以下命令适用于 Antigravity+ v0.3.0（内核 ID `antigravity`）。使用 npm 0.2.1 和 dst 0.21.3 时，请把 `/agx` 换成 `/agy`。带内置 ACP 的宿主会用 `/agy` 切到 `acp-agy`，请勿用它调用插件面板。
+以下命令适用于 Antigravity+ v0.3.x（内核 ID `antigravity`）。使用 npm 0.2.1 和 dst 0.21.3 时，请把 `/agx` 换成 `/agy`。带内置 ACP 的宿主会用 `/agy` 切到 `acp-agy`，请勿用它调用插件面板。
 
 在 Antigravity+ 会话中输入 `/agx repair` 检查宿主补丁。若快捷切换失效，先用 `/kernel` 进入 Antigravity+。确认后只恢复已登记且缺失的项目，重启 dsh-tui 生效。首次没有登记记录时会询问是否启用两项。详见[补丁管理](../README.md#诊断与管理-ui-补丁)。
 

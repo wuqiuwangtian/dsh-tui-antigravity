@@ -1,6 +1,6 @@
 # Third-party notices
 
-The optional branding and kernel shortcut patches contain portions of dsh-TUI v0.20.2, v0.21.1, v0.21.2, v0.21.3 and v0.21.4. The upstream notice for those portions follows.
+The optional branding and kernel shortcut patches contain portions of dsh-TUI v0.20.2, v0.21.1, v0.21.2, v0.21.3, v0.21.4 and v0.22.0. The upstream notice for those portions follows.
 
 MIT License
 
