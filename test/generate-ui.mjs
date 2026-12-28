@@ -1,7 +1,7 @@
 // Run on an unpacked, pristine host with reviewed patches, never modify the provided tree.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -34,12 +34,22 @@ try {
   renameSync(join(chunks, i18n), newFile)
   const code = readFileSync(newFile, 'utf8')
   writeFileSync(newFile, '// harmless offset\n' + code)
+  const supervisor = join(chunks, readdirSync(chunks).find(name => name.startsWith('SessionSupervisor-')))
+  const alias = '  const inset = React123.useContext(PageInsetContext);'
+  const renamed = readFileSync(supervisor, 'utf8').replace(/^  const inset = React\d*\.useContext\(PageInsetContext\);$/m, alias)
+  writeFileSync(supervisor, renamed)
   generate(copy, 'candidate')
   const patch = join(dir, 'candidate/kernel-shortcuts-0.21.99.patch')
   const diff = readFileSync(patch, 'utf8')
   assert.match(diff, /import .*getLang.*chunk-TEST1234\.js/)
   assert.ok(!diff.includes(i18n))
   execFileSync('git', ['apply', '--check', patch], { cwd: copy })
+  assert.ok(diff.includes(alias))
+  writeFileSync(supervisor, renamed + '\n' + alias)
+  assert.throws(() => generate(copy, 'duplicate-inset'), /missing or ambiguous PageInsetContext/)
+  writeFileSync(supervisor, renamed.replace(alias, alias.replace('PageInsetContext', 'OtherContext')))
+  assert.throws(() => generate(copy, 'missing-inset'), /missing or ambiguous PageInsetContext/)
+  writeFileSync(supervisor, renamed)
   writeFileSync(newFile, code.replace('supervisor-hint-list-backend', 'renamed-hint'))
   assert.throws(() => generate(copy, 'drift'), /missing or ambiguous context/)
   writeFileSync(join(chunks, 'duplicate.js'), code)

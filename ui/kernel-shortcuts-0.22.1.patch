@@ -1,0 +1,256 @@
+diff --git a/lib/bundle/chunks/SessionSupervisor-TSS6NQEQ.js b/lib/bundle/chunks/SessionSupervisor-TSS6NQEQ.js
+index 2ee85326fdf1ea22b0181d4f1ac5624fedbfc878..18e69ab113a41ab15591451da869e9573496fb51 100644
+--- a/lib/bundle/chunks/SessionSupervisor-TSS6NQEQ.js
++++ b/lib/bundle/chunks/SessionSupervisor-TSS6NQEQ.js
+@@ -1,2 +1,4 @@
++import { getLang } from "./chunk-ASXJCOU6.js";
++import { cleanRenderText } from "./chunk-FKCGDRG4.js";
+ import {
+   ApprovalPanel,
+@@ -1924,4 +1926,6 @@ function SessionSupervisor({
+ }) {
+   const { columns, rows } = useTerminalSize();
++  const nativeHint = channel.backendCapabilities?.deleteHint?.[getLang()];
++  const deleteHint = typeof nativeHint === "string" ? cleanRenderText(nativeHint, 240) : undefined;
+   const inset = React8.useContext(PageInsetContext);
+   const isTerminalFocused = useTerminalFocus();
+@@ -2243,5 +2247,8 @@ function SessionSupervisor({
+     }
+     if (!dshBackend && isMod(key) && input === "d") {
+-      if (activePane === "list" && focusedSession !== void 0) setConfirmDelete(focusedSession.id);
++      if (activePane === "list" && focusedSession !== void 0) {
++        if (deleteHint) setNotice({ text: deleteHint, tone: "info" });
++        else setConfirmDelete(focusedSession.id);
++      }
+       return;
+     }
+@@ -2325,5 +2332,5 @@ function SessionSupervisor({
+   const tabMenuWidth = Math.max(12, ...tabLayout.hidden.map((hidden) => stringWidth(hidden.label) + 6));
+   const withTabHint = (text) => tabs.length < 2 ? text : `${text} \xB7 ${t("supervisor-hint-tabs")}`;
+-  const listHint = dshBackend ? t("supervisor-hint-list") : t(archiveSessions ? "supervisor-hint-list-archive" : "supervisor-hint-list-backend");
++  const listHint = deleteHint ? t("supervisor-hint-native-delete") : dshBackend ? t("supervisor-hint-list") : t(archiveSessions ? "supervisor-hint-list-archive" : "supervisor-hint-list-backend");
+   const railHint = rename !== void 0 ? t("home-hint-rename") : confirmRemove !== void 0 ? t("home-hint-confirm-remove") : menu !== void 0 ? t("home-hint-menu") : activePane === "rail" ? withTabHint(t("home-hint-list")) : withTabHint(listHint);
+   const keyboardMenuAnchor = { col: inset.x + 2, row: inset.y + 3 };
+diff --git a/lib/bundle/chunks/chunk-3NZ52SPH.js b/lib/bundle/chunks/chunk-3NZ52SPH.js
+index ade00a5438378c6b6bbed2d9e95b64f2c1da4d7b..897624255bd9fc0b272793e49ae7455701c68096 100644
+--- a/lib/bundle/chunks/chunk-3NZ52SPH.js
++++ b/lib/bundle/chunks/chunk-3NZ52SPH.js
+@@ -281,8 +281,10 @@ function workingHoldOf(name, skill) {
+   return WORKING_CONVERSATION_COMMANDS.includes(root) ? "conversation" : void 0;
+ }
+-function parseCommandName(line) {
+-  const match = /^\/([a-z][a-z0-9_-]*)(?=$|[\t\n\r ])/.exec(line);
++function parseCommandName(line, targets) {
++  const match = /^\/([a-z][a-z0-9_-]*)(?=$|[\t\n\r ])/i.exec(line);
+   if (match === null) return void 0;
+-  return { name: match[1], rawInput: line.slice(match[0].length) };
++  const name = match[1].toLowerCase();
++  if (name !== match[1] && !targets?.has(name)) return void 0;
++  return { name, rawInput: line.slice(match[0].length) };
+ }
+ function isLocalCommandName(input, list = LOCAL_COMMANDS) {
+diff --git a/lib/bundle/chunks/chunk-ASXJCOU6.js b/lib/bundle/chunks/chunk-ASXJCOU6.js
+index 086fcb372469abeb7d2e529402f355da4cd82ae7..c9a220f144f2ad78ca1f19f14291f8b8e5663f45 100644
+--- a/lib/bundle/chunks/chunk-ASXJCOU6.js
++++ b/lib/bundle/chunks/chunk-ASXJCOU6.js
+@@ -655,4 +655,5 @@ var dict = {
+   "supervisor-open-failed": { zh: "\u65E0\u6CD5\u8FDB\u5165\u4F1A\u8BDD\u300C{{name}}\u300D\xB7 {{reason}}", en: "Could not enter {{name}} \xB7 {{reason}}" },
+   // 外部来源标签页（其他 coding agent 的会话，选中即导入）
++    'supervisor-hint-native-delete': { zh: 'Ctrl+D 查看原生删除步骤 · Enter 进入会话 · Esc 返回', en: 'Ctrl+D native deletion instructions · Enter open · Esc back' },
+   "supervisor-hint-list-backend": { zh: "**\u2190/\u2192** \u5207\u6362\u680F\u4F4D \xB7 **Enter** \u8FDB\u5165\u4F1A\u8BDD \xB7 Ctrl+R \u91CD\u547D\u540D \xB7 Ctrl+D \u5220\u9664 \xB7 Esc \u8FD4\u56DE", en: "**\u2190/\u2192** switch pane \xB7 **Enter** enter \xB7 Ctrl+R rename \xB7 Ctrl+D delete \xB7 Esc back" },
+   "supervisor-hint-list-archive": { zh: "**\u2190/\u2192** \u5207\u6362\u680F\u4F4D \xB7 **Enter** \u8FDB\u5165\u4F1A\u8BDD \xB7 Ctrl+R \u91CD\u547D\u540D \xB7 Ctrl+D \u5F52\u6863 \xB7 Esc \u8FD4\u56DE", en: "**\u2190/\u2192** switch pane \xB7 **Enter** enter \xB7 Ctrl+R rename \xB7 Ctrl+D archive \xB7 Esc back" },
+diff --git a/lib/bundle/chunks/chunk-L7CYAGFN.js b/lib/bundle/chunks/chunk-L7CYAGFN.js
+index 9bcc782eaa7172f2e7acd66b17526cc32210443c..4d9fa38e85c075a4af6fcd6114598870bd7f04ad 100644
+--- a/lib/bundle/chunks/chunk-L7CYAGFN.js
++++ b/lib/bundle/chunks/chunk-L7CYAGFN.js
+@@ -63,5 +63,9 @@ function declaredBackendsOf(record) {
+     }
+     try {
+-      backends.push({ name, spec: validateBackendSpec(candidate.spec) });
++      const shortcut = candidate["x-kernel-shortcut"];
++      if (shortcut !== undefined && (typeof shortcut !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/u.test(shortcut))) {
++        throw new TypeError("Invalid x-kernel-shortcut");
++      }
++      backends.push({ name, spec: validateBackendSpec(candidate.spec), kernelShortcut: shortcut });
+     } catch (error) {
+       problems.push(`${where} (${name}) has an invalid Backend content: ${error instanceof Error ? error.message : String(error)}`);
+diff --git a/lib/bundle/chunks/chunk-O73ALGFV.js b/lib/bundle/chunks/chunk-O73ALGFV.js
+index 66323a638abcdb175d21f43453b7abce8065e3f2..7e57cae6ed1beaec76d7ddfe8073189f2bdc7f1d 100644
+--- a/lib/bundle/chunks/chunk-O73ALGFV.js
++++ b/lib/bundle/chunks/chunk-O73ALGFV.js
+@@ -9,4 +9,5 @@ function kernelEntriesOf(backends) {
+     label: entry.manifest.label,
+     shortLabel: entry.manifest.shortLabel,
++    kernelShortcut: entry.manifest.kernelShortcut,
+     alwaysAvailable: entry.manifest.alwaysAvailable === true,
+     ...entry.manifest.product === void 0 ? {} : { product: entry.manifest.product },
+diff --git a/lib/bundle/chunks/chunk-XYWX4O2O.js b/lib/bundle/chunks/chunk-XYWX4O2O.js
+index 63f4ecfe5d0d4ce79d377547aea0aaa3a759113a..aa9e3246a24832dfda704b93ddf0cccc1d7e9d8d 100644
+--- a/lib/bundle/chunks/chunk-XYWX4O2O.js
++++ b/lib/bundle/chunks/chunk-XYWX4O2O.js
+@@ -170,4 +170,5 @@ function channelCapabilities(input) {
+     backendLabel: input.backendLabel,
+     modelRoutes: input.dsh ? "providers" : "backend",
++    ...input.dsh || input.deleteHint === void 0 ? {} : { deleteHint: input.deleteHint },
+     ...input.dsh || input.deleteAction === void 0 ? {} : { deleteAction: input.deleteAction },
+     commands: Object.freeze([
+diff --git a/lib/bundle/chunks/chunk-ZT4LN72E.js b/lib/bundle/chunks/chunk-ZT4LN72E.js
+index 000726fa55649d75be86a8642ced3b982582645d..46a79915b74f94d4eb65f027f781bc07258ca13c 100644
+--- a/lib/bundle/chunks/chunk-ZT4LN72E.js
++++ b/lib/bundle/chunks/chunk-ZT4LN72E.js
+@@ -309,5 +309,5 @@ function assembleBundle(bundle, loader, baseUrl, registered, owned) {
+     let manifest;
+     try {
+-      manifest = backendManifestOf(declared.spec);
++      manifest = { ...backendManifestOf(declared.spec), kernelShortcut: declared.kernelShortcut };
+     } catch (error) {
+       refusals.push({ bundle, reason: `its Backend declaration could not be projected (${messageOf2(error)})` });
+diff --git a/lib/bundle/dsh-adapter/plugin.js b/lib/bundle/dsh-adapter/plugin.js
+index e8ff553d0aca8a602508bd5a39fe1e724f36d72d..0ab011f825859beb54ae262b5c5de6acd5cc1f58 100644
+--- a/lib/bundle/dsh-adapter/plugin.js
++++ b/lib/bundle/dsh-adapter/plugin.js
+@@ -4959,4 +4959,5 @@ function createCoreChannel(ctx, initialSession, options, owner) {
+     dsh: false,
+     resume: options.openSession !== void 0 && options.sessionCatalog !== void 0,
++    deleteHint: options.sessionCatalog?.delete === undefined ? options.sessionCatalog?.deleteHint : undefined,
+     deleteAction: options.sessionCatalog?.deleteAction,
+     ...session.inputConcurrency === void 0 ? {} : { inputConcurrency: session.inputConcurrency }
+@@ -14582,5 +14583,31 @@ var EDITOR_CHROME_ROWS = 5;
+ var DOUBLE_CLICK_MS = 500;
+ var NO_PROVIDED_MATCHES = Object.freeze({ query: "", items: [] });
++function kernelCommandMenu(entries, channel) {
++    const names = new Map();
++    for (const { kernelShortcut } of entries) {
++        if (kernelShortcut)
++            names.set(kernelShortcut, (names.get(kernelShortcut) ?? 0) + 1);
++    }
++    const targets = new Map();
++    const shortcuts = [];
++    const existing = channel.commandList;
++    const reserved = new Set([BACKEND_CHANNEL_COMMAND, BACKEND_GOAL_COMMAND, BACKEND_PERMISSION_COMMAND, ...existing].map(row => row.name.toLowerCase()));
++    for (const { id, kernelShortcut: name, shortLabel } of entries) {
++        if (!name || names.get(name) !== 1 || isLocalCommandName(name) || reserved.has(name))
++            continue;
++        targets.set(name, id);
++        shortcuts.push({ name, description: `Switch to the ${shortLabel} kernel`, descriptions: { zh: `切换到 ${shortLabel} 内核` } });
++    }
++    return {
++        targets,
++        commandList: shortcuts.length ? [...existing, ...shortcuts] : existing,
++        commandCompletions(input, cursor) {
++            const rows = channel.commandCompletions(input, cursor);
++            return shortcuts.length && /^\/[a-z0-9_-]*$/i.test(input) ? [...completeSlashInput(input, shortcuts, void 0, cursor), ...rows] : rows;
++        },
++    };
++}
+ function PromptInput({
++  kernelMenu,
+   channel,
+   mentionProviders,
+@@ -14981,6 +15008,7 @@ function PromptInput({
+   const isSlashMenuDismissed = (start2) => start2 !== void 0 && slashEscRef.current?.edit === inputEditSequenceRef.current && slashEscRef.current.start === start2;
+   const completionInput = value;
+-  const completions = singleLine && !slashBlockedByFold && (value.startsWith("/") || slashTokenMid) ? channel.commandCompletions(value, cursor) : [];
+-  const holdOf = (commandLine) => workingHoldOf(commandLine, channel.commandList.find(
++  const menu = kernelMenu ?? channel;
++  const completions = singleLine && !slashBlockedByFold && (value.startsWith("/") || slashTokenMid) ? menu.commandCompletions(value, cursor) : [];
++  const holdOf = (commandLine) => kernelMenu?.targets.has(commandLine.slice(1)) === true || workingHoldOf(commandLine, menu.commandList.find(
+     (command) => command.name === commandLine.replace(/^\//, "").split(/[\t ]/u)[0]
+   )?.skill === true) !== void 0;
+@@ -15475,11 +15503,11 @@ function PromptInput({
+   const tryRunCommand = (text) => {
+     if (!text.startsWith("/")) return false;
+-    const parsed = parseCommandName(text);
++    const parsed = parseCommandName(text, kernelMenu?.targets);
+     if (parsed === void 0) return false;
+-    if (channel.ready === false && !isBootSafeCommand(parsed.name)) {
++    if (channel.ready === false && !isBootSafeCommand(parsed.name) && !kernelMenu?.targets.has(parsed.name)) {
+       notifyNotReady();
+       return true;
+     }
+-    const command = channel.commandList.find((entry) => entry.name === parsed.name);
++    const command = menu.commandList.find((entry) => entry.name === parsed.name);
+     const capabilities = channel.backendCapabilities;
+     if (command === void 0 && isUnavailableLocalCommand(parsed.name, capabilities)) {
+@@ -15635,5 +15663,5 @@ function PromptInput({
+       const singleLine2 = !current.includes("\n");
+       const { token: currentSlash, blockedByFold } = singleLine2 ? slashStateAtCaret(current, cursorRef.current, foldBlockRef.current) : { token: void 0, blockedByFold: false };
+-      const slashRows = singleLine2 && !blockedByFold && (current.startsWith("/") || currentSlash?.midMessage === true) ? channel.commandCompletions(current, cursorRef.current) : [];
++      const slashRows = singleLine2 && !blockedByFold && (current.startsWith("/") || currentSlash?.midMessage === true) ? menu.commandCompletions(current, cursorRef.current) : [];
+       const midSlashToken = currentSlash !== void 0 && currentSlash.midMessage && slashRows.length > 0 && slashRows.every((row) => row.skill === true) ? currentSlash : void 0;
+       if (midSlashToken !== void 0 && !isSlashMenuDismissed(midSlashToken.start)) {
+@@ -16003,5 +16031,5 @@ function PromptInput({
+       if (channel.ready === false) setInput(line);
+       if (line.startsWith("/") && slashTokenAtCaret(line, line.length)?.midMessage !== true) {
+-        const matches = channel.commandCompletions(line);
++        const matches = menu.commandCompletions(line);
+         if (matches.length === 1) {
+           dispatchCompletion(matches[0].commandLine, "submit");
+@@ -17133,5 +17161,5 @@ function PromptInput({
+         HelpMenu,
+         {
+-          commands: channel.commandList,
++          commands: menu.commandList,
+           viewportHeight: helpViewportHeight,
+           viewportWidth: columns,
+@@ -21807,7 +21835,8 @@ function Chat({
+   const launchpadShown = launchpadOpen && launchpadVisible();
+   const launchpadOverlayUp = launchpadShown && LAUNCHPAD_OVERLAY_KINDS.has(overlay.kind);
++  const menu = React41.useMemo(() => kernelCommandMenu(kernelEntries, channel), [kernelEntries, channel, channel.commandList]);
+   const overlayCommandNames = React41.useMemo(
+-    () => /* @__PURE__ */ new Set(["model", "effort", "plan", "preset", "permission", "kernel", "dsh", "codex", "claude", "acp", "agy", "pi"]),
+-    []
++    () => /* @__PURE__ */ new Set(["model", "effort", "plan", "preset", "permission", "kernel", "dsh", "codex", "claude", "acp", "agy", "pi", ...menu.targets.keys()]),
++    [menu]
+   );
+   const launchpadScreenCommands = React41.useMemo(
+@@ -23140,5 +23169,5 @@ function Chat({
+   };
+   const refusedAtStartup = (name) => {
+-    if (channel.ready !== false || name !== void 0 && isBootSafeCommand(name)) return false;
++    if (channel.ready !== false || name !== void 0 && (isBootSafeCommand(name) || menu.targets.has(name))) return false;
+     channel.notify(t("startup-not-ready", { backend: kernelCurrentOption?.shortLabel ?? channel.backendCapabilities.backendId }), { color: "warning", timeoutMs: 2500 });
+     return true;
+@@ -23165,8 +23194,8 @@ function Chat({
+   const submitLaunchpad = (submit, clearDraft, pauseInput) => {
+     const text = submit.trim();
+-    const parsed = text.startsWith("/") ? parseCommandName(text) : void 0;
++    const parsed = text.startsWith("/") ? parseCommandName(text, menu.targets) : void 0;
+     if (text !== "" && refusedAtStartup(parsed?.name)) return;
+     const images = composerImageRefsForText(text, launchpadImagesRef.current);
+-    const command = parsed === void 0 ? void 0 : channel.commandList.find((entry) => entry.name === parsed.name);
++    const command = parsed === void 0 ? void 0 : menu.commandList.find((entry) => entry.name === parsed.name);
+     const knownCommand = parsed !== void 0 && (isLocalCommandName(parsed.name) || isHiddenCommandName(parsed.name) || command !== void 0);
+     const modelRoutedSkill = command?.skill === true && command.external !== true;
+@@ -23228,4 +23257,9 @@ function Chat({
+   const runCommand = (name, rawInput = "", images = [], onTransition) => {
+     if (refusedAtStartup(name)) return true;
++    const target = menu.targets.get(name);
++    if (target !== undefined) {
++      setHelpOpen(false);
++      return pickKernelById(target, onTransition).then(() => true);
++    }
+     switch (name) {
+       case "activity": {
+@@ -25566,5 +25600,5 @@ function Chat({
+       HelpMenu2,
+       {
+-        commands: channel.commandList,
++        commands: menu.commandList,
+         viewportHeight: helpCoverViewportHeight,
+         viewportWidth: chatColumns,
+@@ -26252,6 +26286,6 @@ function Chat({
+         preset: channel.agentPreset === void 0 ? void 0 : presetOptions.find((option) => option.id === channel.agentPreset)?.name ?? channel.agentPreset,
+         permission: launchpadPermission,
+-        commands: launchpadOverlayUp || !launchpadDraft.startsWith("/") && launchpadSlashToken?.midMessage !== true ? void 0 : channel.commandCompletions(launchpadDraft, launchpadCaret),
+-        commandCompletions: (text, cursor) => channel.commandCompletions(text, cursor),
++        commands: launchpadOverlayUp || !launchpadDraft.startsWith("/") && launchpadSlashToken?.midMessage !== true ? void 0 : menu.commandCompletions(launchpadDraft, launchpadCaret),
++        commandCompletions: (text, cursor) => menu.commandCompletions(text, cursor),
+         onCommandPick: submitLaunchpad,
+         cwd: channel.displayCwd,
+@@ -26606,4 +26640,5 @@ function Chat({
+                   PromptInput,
+                   {
++                    kernelMenu: menu,
+                     channel,
+                     mentionProviders: extensionMentions,

@@ -39,6 +39,11 @@ for (const [file, anchor] of Object.entries(anchors)) {
 }
 if (new Set(mapping.values()).size !== mapping.size) throw Error('Merged chunks require review')
 
+// Only tolerate the bundler's numeric React alias in this unchanged context line.
+const supervisor = files.get(mapping.get('SessionSupervisor-K7KXXCYN.js'))
+const inset = supervisor.match(/^  const inset = React\d*\.useContext\(PageInsetContext\);$/gm)
+if (inset?.length !== 1) throw Error('SessionSupervisor: missing or ambiguous PageInsetContext')
+
 const root = mkdtempSync(join(tmpdir(), 'agy-generate-'))
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })
 const results = new Map()
@@ -53,6 +58,7 @@ try {
   for (const feature of ['dsh-tui', 'kernel-shortcuts']) {
     const template = readFileSync(join(import.meta.dirname, '../ui', feature + '-0.21.4.patch'), 'utf8')
     const patch = template.replace(/[\w-]+-[A-Z0-9]{8}\.js/g, file => mapping.get(file) ?? file)
+      .replace(/^   const inset = React7\.useContext\(PageInsetContext\);$/m, ' ' + inset[0])
     for (const part of patch.split(/^diff --git a\//m).slice(1)) {
       const file = part.split(' ')[0]
       if (!file.endsWith('.js')) continue
