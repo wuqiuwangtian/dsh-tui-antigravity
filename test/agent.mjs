@@ -38,6 +38,7 @@ if (process.argv.includes('-p')) {
   process.exit(0)
 }
 let sessionId = account ? 'fixture-account-' + account : 'fixture-session'
+const listedSessionId = sessionId
 const initialConfigOptions = process.env.AGY_FIXTURE_CONFIG ? JSON.parse(process.env.AGY_FIXTURE_CONFIG) : undefined
 const configOptions = initialConfigOptions ? structuredClone(initialConfigOptions) : undefined
 const send = data => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...data }) + '\n')
@@ -80,7 +81,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       if (process.env.AGY_FIXTURE_EMPTY_CATALOG || (identities && !account)) { send({ id, result: { sessions: [] } }); break }
       send({ id, result: { sessions: [
-        { sessionId, cwd: process.cwd(), title: 'fixture' },
+        { sessionId: listedSessionId, cwd: process.cwd(), title: 'fixture' },
         ...[...sideSessions.keys()].map(sid => ({ sessionId: sid, cwd: process.cwd(), title: 'side ' + sid })),
         { sessionId: 'foreign', cwd: '/another-project', title: 'other' },
       ] } })

@@ -102,7 +102,7 @@ async function list(scope = {}, onPartial) {
   const rpc = lease.rpc ?? await connect(spawnCwd, lease.handlers, [], undefined, { skipPermissions: lease.skipPermissions })
   let completed = false
   try {
-    const rows = await collectCatalog(rpc, filter, onPartial)
+    const rows = await collectCatalog(rpc, filter, onPartial, lease.current)
     completed = true
     return rows
   } finally {

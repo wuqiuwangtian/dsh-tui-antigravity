@@ -27,7 +27,8 @@ with tempfile.TemporaryDirectory() as home:
     active = env.get("DSH_AGY_PREWARM") == "active"
     prewarm = active or env.get("DSH_AGY_PREWARM") == "1"
     live = not prewarm and env.get("DSH_AGY_LIVE_CATALOG") == "1"
-    if active:
+    elevated = live and env.get("AGY_FIXTURE_FULL") == "1"
+    if active or elevated:
         prefs = Path(home) / ".dsh-tui/backends/antigravity/prefs.json"
         prefs.parent.mkdir(parents=True)
         prefs.write_text('{"mode":"full-access"}')
@@ -81,11 +82,11 @@ with tempfile.TemporaryDirectory() as home:
             return []
         return [json.loads(row) for row in trace.read_text().splitlines(keepends=True) if row.endswith("\n")]
 
-    def wait_call(method, start, full=False):
+    def wait_call(method, start, full=False, exclude_pid=None):
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             for call in read_calls()[start:]:
-                if call["method"] == method and (not full or call["skipPermissions"]):
+                if call["pid"] != exclude_pid and call["method"] == method and (not full or call["skipPermissions"]):
                     return call
             try:
                 stream.feed(ch.read_nonblocking(65536, timeout=0.15))
@@ -121,7 +122,9 @@ with tempfile.TemporaryDirectory() as home:
             wait("Kernel · Antigravity")
             print("PASS mixed-case forward switch", flush=True)
         if active:
-            probe = wait_call("session/list", start, full=True)
+            # The foreground session can also serve list calls before the prewarm timer fires.
+            chat = wait_call("session/new", start, full=True)
+            probe = wait_call("session/list", start, full=True, exclude_pid=chat["pid"])
             start = len(read_calls())
             send("/new")
             send("\r")
@@ -138,15 +141,21 @@ with tempfile.TemporaryDirectory() as home:
         print("PASS native delete guide", flush=True)
         assert "Delete session" not in "\n".join(screen.display)
         if live:
+            assert prompt["skipPermissions"] == elevated, read_calls()
             listings = [c for c in read_calls()[start:] if c["method"] == "session/list"]
             assert listings and all(c["pid"] == prompt["pid"] for c in listings), read_calls()
             print("PASS idle chat serves /resume", flush=True)
-        if prewarm:
+        if prewarm or live:
             send("\r")
             load = wait_call("session/load", 0)
             listings = [c for c in read_calls() if c["method"] == "session/list" and c["pid"] == load["pid"]]
-            assert len(listings) >= 3, read_calls()
-            assert load["skipPermissions"] == active
-            print("PASS catalog to resume handoff", flush=True)
+            if env.get("DSH_AGY_LIVE_CATALOG") == "1":
+                prior = [c for c in read_calls() if c["method"] == "session/new"][-1]
+                assert load["pid"] != prior["pid"] and listings, read_calls()
+                print("PASS separate resume with catalog validation", flush=True)
+            else:
+                assert len(listings) >= 3, read_calls()
+                print("PASS catalog to resume handoff", flush=True)
+            assert load["skipPermissions"] == (active or elevated), read_calls()
     finally:
         close_pty_tree(ch, pgid)

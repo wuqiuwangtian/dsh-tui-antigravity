@@ -58,17 +58,20 @@ export function rememberConnection(rpc, key) {
 }
 
 export function trackSession(session) {
-  live = liveKeys.has(session.rpc) ? session : undefined
+  live = liveKeys.has(session.rpc) ? { session, profile: session.prefs?.profile } : undefined
 }
 
 export function borrowCatalog(cwd) {
-  const s = live
+  const owner = live
+  const s = owner?.session
   const rpc = s?.rpc
   const key = liveKeys.get(rpc)
   if (!key || s.cwd !== cwd || querying.has(rpc) ||
       !rpc.hello.agentCapabilities?.sessionCapabilities?.list) return
-  const current = () => live === s && s.rpc === rpc && rpc.alive() && key === liveKey(cwd) &&
-    !s.disposing && !s.needsLogin && !s.authHint && !s.skipPermissions && !s.agent &&
+  const allowed = () => !s.skipPermissions || (owner.profile && s.prefs?.profile === owner.profile &&
+    s.currentMode() === 'full-access' && s.prefs.read().mode === 'full-access')
+  const current = () => live === owner && s.rpc === rpc && rpc.alive() && key === liveKey(cwd) &&
+    !s.disposing && !s.needsLogin && !s.authHint && allowed() && !s.agent &&
     !s.directories.length && !s.localAction && s.currentMode() !== 'plan'
   const idle = () => !s.sideSinks.size && !s.active && !s.quotaRequest && !s.cancelling && s.status === 'idle'
   if (!current() || !idle()) return
@@ -80,7 +83,8 @@ export function borrowCatalog(cwd) {
       if (method !== 'session/list' || !idle() || !current()) throw Error('Catalog connection changed')
       // Never pass a setup timeout to the live RPC: it closes the transport.
       // A late response must settle before another list can borrow this RPC.
-      pending = rpc.request(method, params)
+      if (params.cwd !== undefined && params.cwd !== cwd) throw Error('Catalog scope changed')
+      pending = rpc.request('session/list', { cwd: params.cwd, cursor: params.cursor })
       let timer
       try {
         const timeout = new Promise((_, reject) => {
@@ -147,22 +151,28 @@ export function sessionKey(s) {
 }
 
 export function catalogLease(cwd) {
-  const profile = fullProfile(cwd)
-  const key = contextKey(cwd, profile)
   const original = liveKey(cwd)
+  // A changed credential stamp cannot establish the owner of the old conversation.
+  // Keep only a fresh, unprivileged list process under a non-handoff key.
+  const owner = live
+  const isolated = original && owner?.session.cwd === cwd && liveKeys.get(owner.session.rpc) !== original
+  const profile = isolated ? undefined : fullProfile(cwd)
+  const key = isolated ? 'list:' + original : contextKey(cwd, profile)
+  const current = isolated ? () => original === liveKey(cwd) : undefined
   const ticket = ++generation
   const previous = takeWarm(key)
-  const handlers = previous?.handlers ?? (key ? { elicit: () => ({ action: 'cancel' }) } : {})
+  const handlers = previous?.handlers ?? (key && !isolated ? { elicit: () => ({ action: 'cancel' }) } : {})
   return {
-    rpc: previous?.rpc, handlers, skipPermissions: Boolean(profile && key),
+    rpc: previous?.rpc, handlers, current, skipPermissions: Boolean(profile && key),
     release(rpc, completed) {
-      if (!completed || !key || ticket !== generation || key !== contextKey(cwd, fullProfile(cwd)) || !rpc.alive()) {
+      const valid = isolated ? live === owner && current() : key && key === contextKey(cwd, fullProfile(cwd))
+      if (!completed || !valid || ticket !== generation || !rpc.alive()) {
         void rpc.close()
         return
       }
-      rememberConnection(rpc, original)
+      if (!isolated) rememberConnection(rpc, original)
       const timer = setTimeout(discardWarm, lifetime).unref()
-      idle = { rpc, handlers, key, timer, expires: performance.now() + lifetime }
+      idle = { rpc, handlers, key, isolated, timer, expires: performance.now() + lifetime }
       process.once('beforeExit', discardWarm)
       rpc.setReferenced(false)
     },
@@ -189,7 +199,10 @@ export function prepareNext(session) {
 }
 
 export function retireSession(session) {
-  if (live === session) live = undefined
+  if (live?.session === session) {
+    live = undefined
+    if (idle?.isolated) discardWarm()
+  }
   if (active?.session !== session) return
   active = undefined
   discardWarm()

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { spawnSync } from 'node:child_process'
 import { backend } from '../backend.js'
-import { catalogLease, discardWarm } from '../prewarm.js'
+import { borrowCatalog, catalogLease, discardWarm } from '../prewarm.js'
 
 function setup(t, extra = {}) {
   const cwd = mkdtempSync(join(tmpdir(), 'agy-handoff-'))
@@ -17,7 +17,7 @@ function setup(t, extra = {}) {
   writeFileSync(token, 'A')
   const log = join(cwd, 'calls')
   const env = {
-    HOME: cwd, DSH_AGY_PREWARM: '1', AGY_FIXTURE_RPC_LOG: log, AGY_FIXTURE_IDENTITIES: token,
+    HOME: cwd, DSH_AGY_LIVE_CATALOG: '0', DSH_AGY_PREWARM: '1', AGY_FIXTURE_RPC_LOG: log, AGY_FIXTURE_IDENTITIES: token,
     ...extra,
     ANTIGRAVITY_EXECUTABLE: fileURLToPath(new URL('./agent.mjs', import.meta.url)),
   }
@@ -275,13 +275,13 @@ test('idle catalog skips active turns and does not retry consumer errors', async
   assert.notEqual(calls().findLast(c => c.method === 'session/list').pid, pid)
 })
 
-test('idle catalog does not borrow elevated, plan or unsupported sessions', async t => {
+test('idle catalog borrows explicitly elevated sessions but skips plan and unsupported sessions', async t => {
   const { cwd, host, calls, open } = activeSetup(t, liveEnv)
   const s = await open(undefined, host)
   const original = calls().find(c => c.method === 'session/new')
   assert.ok(original.skipPermissions)
   await backend.catalog.list({ cwd })
-  assert.notEqual(calls().at(-1).pid, original.pid)
+  assert.equal(calls().at(-1).pid, original.pid)
   await s.capabilities.modes.set('default')
   await s.capabilities.modes.set('plan')
   const plan = calls().findLast(c => c.method === 'session/load')
@@ -301,4 +301,62 @@ test('a live catalog page may finish during a foreground turn without opening an
   assert.equal((await listing)[0].id, s.id)
   assert.equal(calls().filter(c => c.method === 'initialize').length, 1)
   assert.equal(s.status, 'running')
+})
+
+test('elevated catalog loan is read-only and bound to explicit profile preferences', async t => {
+  const { cwd, host, prefs, open, calls } = activeSetup(t, liveEnv)
+  const s = await open(undefined, host)
+  const loan = borrowCatalog(cwd)
+  assert.ok(loan)
+  const count = calls().length
+  try {
+    await assert.rejects(loan.request('session/prompt', {}), /connection changed/)
+    await assert.rejects(loan.request('session/list', { cwd: '/other' }), /scope changed/)
+    assert.equal(calls().length, count)
+    writeFileSync(prefs, '{"mode":"default"}')
+    assert.equal(loan.current(), false)
+  } finally { loan.release() }
+  await backend.catalog.list({ cwd })
+  assert.equal(calls().at(-1).skipPermissions, false)
+  writeFileSync(prefs, '{"mode":"full-access"}')
+  s.prefs.profile = join(cwd, 'other')
+  assert.equal(borrowCatalog(cwd), undefined)
+})
+
+for (const warm of ['0', '1', 'active']) {
+  test('credential changes use a separate list-only child, never a conversation: ' + warm, async t => {
+    const { cwd, host, token, open, calls } = activeSetup(t, { ...liveEnv, DSH_AGY_PREWARM: warm })
+    const s = await open(undefined, host)
+    assert.equal(s.currentMode(), 'full-access')
+    const original = calls().find(c => c.method === 'session/new').pid
+    writeFileSync(token, 'B')
+    for (let i = 0; i < 2; i++) assert.equal((await backend.catalog.list({ cwd }))[0].id, 'fixture-account-B')
+    const pid = calls().at(-1).pid
+    assert.notEqual(pid, original)
+    const used = calls().filter(c => c.pid === pid)
+    assert.deepEqual(used.map(c => c.method), ['initialize', 'session/list', 'session/list'])
+    assert.ok(used.every(c => !c.skipPermissions))
+    writeFileSync(token, 'C')
+    assert.equal((await backend.catalog.list({ cwd }))[0].id, 'fixture-account-C')
+    const next = calls().at(-1).pid
+    assert.notEqual(next, pid)
+    const other = await open(undefined, host)
+    assert.equal(other.id, 'fixture-account-C')
+    assert.notEqual(calls().at(-1).pid, next)
+    assert.equal(calls().filter(c => c.pid === original && c.method === 'session/list').length, 0)
+  })
+}
+
+test('do not publish later pages from a stale list-only child after identity changes', async t => {
+  const { cwd, token, open } = setup(t, { ...liveEnv, AGY_FIXTURE_WORKSPACE: '/scope' })
+  await open()
+  writeFileSync(token, 'B')
+  const partial = []
+  await assert.rejects(backend.catalog.list({ cwd, allProjects: true }, rows => {
+    partial.push(rows[0].id)
+    writeFileSync(token, 'C')
+  }), /Catalog connection changed/)
+  assert.deepEqual(partial, ['fixture-account-B'])
+  const rows = await backend.catalog.list({ cwd, allProjects: true })
+  assert.equal(rows[0].id, 'fixture-account-C')
 })
