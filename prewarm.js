@@ -5,8 +5,8 @@ import { delimiter, join, resolve } from 'node:path'
 import { connect, executable } from './connection.js'
 
 // Only park processes that have completed a catalog query and never opened
-// a conversation. The active experiment binds elevated children to one profile.
-let idle, active, pending, scheduled
+// a conversation. Elevated children are bound to one profile.
+let idle, active, pending, scheduled, opening
 let generation = 0
 const lifetime = 15_000
 
@@ -21,7 +21,7 @@ function stamp(path) {
 
 function contextKey(cwd, profile) {
   const mode = process.env.DSH_AGY_PREWARM
-  if (mode !== 'active' && (mode !== '1' || profile)) return
+  if (mode !== 'active' && mode !== 'passive' && (mode !== '1' || profile)) return
   return fingerprint(cwd, profile)
 }
 
@@ -61,17 +61,19 @@ export function trackSession(session) {
   live = liveKeys.has(session.rpc) ? { session, profile: session.prefs?.profile } : undefined
 }
 
-export function borrowCatalog(cwd) {
+export function borrowCatalog(cwd, prefs) {
   const owner = live
   const s = owner?.session
   const rpc = s?.rpc
   const key = liveKeys.get(rpc)
   if (!key || s.cwd !== cwd || querying.has(rpc) ||
       !rpc.hello.agentCapabilities?.sessionCapabilities?.list) return
+  const sameProfile = () => !prefs || (owner.profile === prefs.profile &&
+    s.skipPermissions === (prefs.read().mode === 'full-access'))
   const allowed = () => !s.skipPermissions || (owner.profile && s.prefs?.profile === owner.profile &&
     s.currentMode() === 'full-access' && s.prefs.read().mode === 'full-access')
   const current = () => live === owner && s.rpc === rpc && rpc.alive() && key === liveKey(cwd) &&
-    !s.disposing && !s.needsLogin && !s.authHint && allowed() && !s.agent &&
+    !s.disposing && !s.needsLogin && !s.authHint && sameProfile() && allowed() && !s.agent &&
     !s.directories.length && !s.localAction && s.currentMode() !== 'plan'
   const idle = () => !s.sideSinks.size && !s.active && !s.quotaRequest && !s.cancelling && s.status === 'idle'
   if (!current() || !idle()) return
@@ -135,7 +137,33 @@ export function takeWarm(key) {
   void entry.rpc.close()
 }
 
+// The host starts the initial catalog read concurrently with session/new.
+// Bind it to the actual foreground launch, never to a preference read alone.
+export function openingCatalogOwner(session) {
+  if (process.env.DSH_AGY_PREWARM !== 'passive' || !session.skipPermissions ||
+      !session.prefs?.profile || session.agent || live || opening) return
+  const key = liveKey(session.cwd)
+  if (!key) return
+  const owner = { session, key }
+  opening = owner
+  return () => {
+    if (opening !== owner) return
+    opening = undefined
+    if (live?.session !== session) discardWarm()
+  }
+}
+
 function fullProfile(cwd) {
+  if (process.env.DSH_AGY_PREWARM === 'passive') {
+    const s = opening?.session ?? live?.session
+    if (!s || !s.skipPermissions || s.cwd !== cwd || s.agent || s.directories.length ||
+        s.disposing || s.needsLogin || s.authHint || s.prefs?.read().mode !== 'full-access') return
+    const key = opening?.key ?? liveKeys.get(s.rpc)
+    if (!key || key !== liveKey(cwd)) return
+    if (!opening && (s.status !== 'idle' || !s.rpc?.alive() || s.currentMode() !== 'full-access' ||
+        live.profile !== s.prefs.profile)) return
+    return s.prefs.profile
+  }
   const s = active?.session
   if (!s || s.cwd !== cwd || !s.skipPermissions || s.currentMode() !== 'full-access' ||
       s.agent || s.directories.length || s.disposing || s.authHint || s.needsLogin ||
@@ -145,6 +173,8 @@ function fullProfile(cwd) {
 
 export function sessionKey(s) {
   if (s.agent || s.directories.length) return
+  // A racing second open must not claim an elevated process before sign-in finishes.
+  if (opening && s.skipPermissions) return
   if (!s.skipPermissions) return contextKey(s.cwd)
   if (!s.prefs?.profile || fullProfile(s.cwd) !== s.prefs.profile) return
   return contextKey(s.cwd, s.prefs.profile)
@@ -172,7 +202,7 @@ export function catalogLease(cwd) {
       }
       if (!isolated) rememberConnection(rpc, original)
       const timer = setTimeout(discardWarm, lifetime).unref()
-      idle = { rpc, handlers, key, isolated, timer, expires: performance.now() + lifetime }
+      idle = { rpc, handlers, key, isolated, elevated: Boolean(profile), timer, expires: performance.now() + lifetime }
       process.once('beforeExit', discardWarm)
       rpc.setReferenced(false)
     },
@@ -201,7 +231,7 @@ export function prepareNext(session) {
 export function retireSession(session) {
   if (live?.session === session) {
     live = undefined
-    if (idle?.isolated) discardWarm()
+    if (idle?.isolated || idle?.elevated) discardWarm()
   }
   if (active?.session !== session) return
   active = undefined

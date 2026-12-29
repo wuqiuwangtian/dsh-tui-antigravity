@@ -323,7 +323,7 @@ test('elevated catalog loan is read-only and bound to explicit profile preferenc
   assert.equal(borrowCatalog(cwd), undefined)
 })
 
-for (const warm of ['0', '1', 'active']) {
+for (const warm of ['0', '1', 'active', 'passive']) {
   test('credential changes use a separate list-only child, never a conversation: ' + warm, async t => {
     const { cwd, host, token, open, calls } = activeSetup(t, { ...liveEnv, DSH_AGY_PREWARM: warm })
     const s = await open(undefined, host)
@@ -359,4 +359,112 @@ test('do not publish later pages from a stale list-only child after identity cha
   assert.deepEqual(partial, ['fixture-account-B'])
   const rows = await backend.catalog.list({ cwd, allProjects: true })
   assert.equal(rows[0].id, 'fixture-account-C')
+})
+
+const passive = { ...liveEnv, DSH_AGY_PREWARM: 'passive' }
+
+for (const full of [false, true]) {
+  test('passive startup reuses only the directory worker, full=' + full, async t => {
+    const { cwd, calls, open, host } = full ? activeSetup(t, passive) : setup(t, passive)
+    const start = open(undefined, host)
+    const [row] = await backend.catalog.list({ cwd })
+    const first = await start
+    const worker = calls().find(c => c.method === 'session/list')
+    assert.equal(worker.skipPermissions, full)
+    assert.notEqual(worker.pid, calls().find(c => c.method === 'session/new').pid)
+    await open({ kind: 'resume', sessionId: row.id }, { cwd, ...host })
+    assert.equal(calls().at(-1).pid, worker.pid)
+    assert.equal(calls().at(-1).method, 'session/load')
+    assert.equal(calls().filter(c => c.method === 'initialize').length, 2)
+    assert.equal(calls().filter(c => c.method === 'session/list').length, 2)
+    assert.ok(first.rpc.alive())
+  })
+
+  test('passive directory switch validates the destination without a throwaway process, full=' + full, async t => {
+    const { cwd, calls, open, host } = full ? activeSetup(t, passive) : setup(t, passive)
+    const destination = join(cwd, 'another')
+    mkdirSync(destination)
+    const previous = process.env.AGY_FIXTURE_WORKSPACE
+    process.env.AGY_FIXTURE_WORKSPACE = destination
+    t.after(() => {
+      if (previous === undefined) delete process.env.AGY_FIXTURE_WORKSPACE
+      else process.env.AGY_FIXTURE_WORKSPACE = previous
+    })
+    const s = await open(undefined, host)
+    const resumed = await open({ kind: 'resume', sessionId: s.id }, { cwd, ...host })
+    assert.equal(resumed.cwd, destination)
+    const starts = calls().filter(c => c.method === 'initialize')
+    assert.deepEqual(starts.map(c => c.cwd), [cwd, destination])
+    assert.ok(starts.every(c => c.skipPermissions === full))
+    assert.deepEqual(calls().filter(c => c.pid === starts[1].pid).map(c => c.method),
+      ['initialize', 'session/list', 'session/load'])
+  })
+}
+
+test('an unverified live directory never allows loading a missing target', async t => {
+  const { cwd, config, open, calls } = setup(t, passive)
+  const s = await open()
+  s.rpc.request = async () => ({ sessions: [{ sessionId: 'missing', cwd: config }] })
+  await assert.rejects(open({ kind: 'resume', sessionId: 'missing' }, { cwd }), /会话目录/)
+  assert.ok(!calls().some(c => c.method === 'session/load'))
+})
+
+test('a stale directory response after account switch falls back without using the old path', async t => {
+  const { cwd, config, token, open, calls } = setup(t, passive)
+  const s = await open()
+  s.rpc.request = async () => {
+    writeFileSync(token, 'B')
+    return { sessions: [{ sessionId: s.id, cwd: config }] }
+  }
+  await assert.rejects(open({ kind: 'resume', sessionId: s.id }, { cwd }), /Cannot locate/)
+  assert.ok(calls().every(c => c.cwd === cwd && c.method !== 'session/load'))
+})
+
+test('passive full access never leaks into another profile or a downgraded session', async t => {
+  const { cwd, host, config, prefs, calls, open } = activeSetup(t, passive)
+  const start = open(undefined, host)
+  await backend.catalog.list({ cwd })
+  await start
+  const parked = calls().find(c => c.method === 'session/list')
+  assert.ok(parked.skipPermissions)
+  writeFileSync(join(config, 'prefs.json'), '{"mode":"full-access"}')
+  await open(undefined, { dataDir: config })
+  assert.notEqual(calls().at(-1).pid, parked.pid)
+  writeFileSync(prefs, '{"mode":"default"}')
+  await open(undefined, host)
+  assert.equal(calls().at(-1).skipPermissions, false)
+})
+
+test('passive directory reads cannot infer full access from a saved preference alone', async t => {
+  const { cwd, host, calls, open } = activeSetup(t, passive)
+  await backend.catalog.list({ cwd })
+  const parked = calls().at(-1)
+  assert.equal(parked.skipPermissions, false)
+  await open(undefined, host)
+  assert.equal(calls().at(-1).skipPermissions, true)
+  assert.notEqual(calls().at(-1).pid, parked.pid)
+})
+
+test('passive startup discards a full-access worker after downgrade', async t => {
+  const { cwd, host, prefs, calls, open } = activeSetup(t, passive)
+  const start = open(undefined, host)
+  await backend.catalog.list({ cwd })
+  await start
+  const parked = calls().find(c => c.method === 'session/list')
+  assert.equal(parked.skipPermissions, true)
+  writeFileSync(prefs, '{"mode":"default"}')
+  await open(undefined, host)
+  assert.notEqual(calls().at(-1).pid, parked.pid)
+  assert.equal(calls().at(-1).skipPermissions, false)
+})
+
+test('downgrade during directory discovery cannot start a stale full-access worker', async t => {
+  const { cwd, host, prefs, open, calls } = activeSetup(t, passive)
+  const s = await open(undefined, host)
+  s.rpc.request = async () => {
+    writeFileSync(prefs, '{"mode":"default"}')
+    return { sessions: [{ sessionId: s.id, cwd }] }
+  }
+  await assert.rejects(open({ kind: 'resume', sessionId: s.id }, { cwd, ...host }), /权限设置/)
+  assert.equal(calls().filter(c => c.method === 'initialize').length, 1)
 })

@@ -2,9 +2,9 @@ import { reminder, startupCheck } from './ui/reminder.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { statSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import { connect, executable, normalizeWorkspaceCwd } from './connection.js'
-import { borrowCatalog, catalogLease, sessionKey, takeWarm } from './prewarm.js'
+import { borrowCatalog, catalogLease, liveKey, openingCatalogOwner, sessionKey, takeWarm } from './prewarm.js'
 import { createPrefs } from './prefs.js'
 import { chooseWorkspace } from './workspace-choice.js'
 import { isHiddenSideSession } from './side-query.js'
@@ -121,17 +121,48 @@ function claimCatalog(session) {
   return entry
 }
 
-async function resume(target, dir, prefs) {
+// dst 0.22.1 passes only the ID. Resolve it on the idle conversation
+// instead of starting a disposable worker in the launch directory. Never
+// launch from a cached row; verify the ID again on the destination worker.
+async function locateWorkspace(id, initial, prefs) {
+  const loan = borrowCatalog(initial, prefs)
+  if (!loan) return
+  try {
+    const row = await findSession(loan, id)
+    if (!loan.current() || !row?.cwd || !isAbsolute(row.cwd) || !isDirectory(row.cwd)) return
+    const cwd = resolve(row.cwd)
+    const key = liveKey(cwd)
+    if (key && cwd !== initial) return { cwd, key }
+  } catch {
+    // Busy, expired or unavailable: let the normal authenticated lookup decide.
+  } finally { loan.release() }
+}
+
+async function resume(target, dir, prefs, routeKey) {
   const spawnDir = isDirectory(dir) ? dir : process.cwd()
   const session = workspaceSession(spawnDir, undefined, prefs)
   let rpc
   try {
+    if (routeKey && (dir !== spawnDir || routeKey !== liveKey(spawnDir))) {
+      throw Error('目标工作区或账号已变化，请重新打开会话。')
+    }
     const warm = claimCatalog(session)
+    if (!warm && !target.cwd && process.env.DSH_AGY_PREWARM === 'passive') {
+      const route = await locateWorkspace(target.sessionId, spawnDir, prefs)
+      if (session.skipPermissions !== (prefs.read().mode === 'full-access')) {
+        throw Error('权限设置已变化，请重新打开会话。')
+      }
+      if (route) return resume({ ...target, cwd: route.cwd }, route.cwd, prefs, route.key)
+    }
     rpc = warm?.rpc ?? await session.connectAgent()
     // agy may acknowledge a load for a nonexistent ID. Check the live catalog on the
     // same authenticated connection that will replay history.
     const row = await findSession(rpc, target.sessionId, target.cwd ? spawnDir : undefined)
     if (warm && warm.key !== sessionKey(session)) throw Error('账号或工作区配置已变化，请重新打开会话。')
+    if (routeKey && (routeKey !== liveKey(spawnDir) || session.skipPermissions !== (prefs.read().mode === 'full-access') ||
+        !row?.cwd || resolve(row.cwd) !== spawnDir)) {
+      throw Error('会话目录、账号或配置已变化，请重新打开会话。')
+    }
     if (!row) throw new Error('Cannot locate this session in the native Antigravity catalog.')
     if (!isDirectory(row.cwd)) {
       void rpc.close()
@@ -211,7 +242,9 @@ export const backend = {
     const dir = resolve(target.cwd)
     const agent = nextAgents.get(dir)
     const session = workspaceSession(dir, agent, prefs)
-    await session.open(target, claimCatalog(session)?.rpc)
+    const rpc = claimCatalog(session)?.rpc
+    const finish = openingCatalogOwner(session)
+    try { await session.open(target, rpc) } finally { finish?.() }
     if (!session.needsLogin && agent && nextAgents.get(dir) === agent) nextAgents.delete(dir)
     return session
   },

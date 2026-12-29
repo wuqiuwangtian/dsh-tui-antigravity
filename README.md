@@ -39,7 +39,10 @@ dsh plugin --profile dsh-tui add https://github.com/wuqiuwangtian/dsh-tui-antigr
 | 启动命令 | 行为 |
 |---|---|
 | `DSH_AGY_PREWARM=1 dsh-tui --backend antigravity` | 复用已有的目录查询连接。完全权限会话仍走独立连接。 |
+| `DSH_AGY_PREWARM=passive DSH_AGY_LIVE_CATALOG=1 dsh-tui --backend antigravity` | 试用分支专用。复用宿主已经发起的目录查询，支持同一配置下的完全权限。跨目录恢复可借空闲会话查询目标位置。详见[实测与限制](docs/idle-catalog.md)。 |
 | `DSH_AGY_PREWARM=active dsh-tui --backend antigravity` | 额外尝试提前查一次目录，让随后直接执行的 `/new`、`/resume` 有机会使用准备好的进程。支持完全权限。 |
+
+试用分支的 passive 模式不会主动补充备用进程。前台明确以完全权限启动或已在该模式下空闲时，同目录的查询进程也可能带有 `--dangerously-skip-permissions`。权限与配置不匹配时无法接管该进程。
 
 主动模式在会话打开或切换权限后约 1 秒检查是否空闲。符合条件时启动一次后台查询，不发送模型消息。若当前会话和保存的偏好均为完全权限，备用进程同样带有 `--dangerously-skip-permissions`，只允许相同配置目录的完全权限会话接管。开启预热不会替用户选择完全权限。
 

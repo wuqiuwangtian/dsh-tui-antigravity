@@ -31,6 +31,7 @@
     "ui",
     "THIRD-PARTY-NOTICES.md",
     "docs/usage.md",
+    "docs/idle-catalog.md",
     "docs/verification.md",
     "cli.mjs"
   ],
