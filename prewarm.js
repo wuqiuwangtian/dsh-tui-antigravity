@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { statSync } from 'node:fs'
+import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import { connect, executable } from './connection.js'
@@ -19,8 +19,20 @@ function stamp(path) {
   }
 }
 
+// Profile opt-in does not alter the environment inherited by agy or other kernels.
+export function prewarmMode() {
+  if (process.env.DSH_AGY_PREWARM !== undefined || process.env.DSH_AGY_LIVE_CATALOG !== undefined)
+    return process.env.DSH_AGY_PREWARM
+  const home = process.env.DSH_HOME?.trim() || join(homedir(), '.dsh')
+  const profile = resolve(home, 'profiles/dsh-tui')
+  if (!existsSync(join(profile, '.antigravity-passive'))) return
+  try {
+    if (realpathSync(join(profile, 'node_modules/dsh-tui-antigravity')) === import.meta.dirname) return 'passive'
+  } catch { /* Uninstalled or inaccessible profile. */ }
+}
+
 function contextKey(cwd, profile) {
-  const mode = process.env.DSH_AGY_PREWARM
+  const mode = prewarmMode()
   if (mode !== 'active' && mode !== 'passive' && (mode !== '1' || profile)) return
   return fingerprint(cwd, profile)
 }
@@ -49,7 +61,8 @@ const querying = new WeakSet()
 let live
 
 export function liveKey(cwd) {
-  if (process.env.DSH_AGY_LIVE_CATALOG === '1') return fingerprint(cwd)
+  const enabled = process.env.DSH_AGY_LIVE_CATALOG
+  if (enabled === '1' || (enabled === undefined && prewarmMode() === 'passive')) return fingerprint(cwd)
 }
 
 export function rememberConnection(rpc, key) {
@@ -140,7 +153,7 @@ export function takeWarm(key) {
 // The host starts the initial catalog read concurrently with session/new.
 // Bind it to the actual foreground launch, never to a preference read alone.
 export function openingCatalogOwner(session) {
-  if (process.env.DSH_AGY_PREWARM !== 'passive' || !session.skipPermissions ||
+  if (prewarmMode() !== 'passive' || !session.skipPermissions ||
       !session.prefs?.profile || session.agent || live || opening) return
   const key = liveKey(session.cwd)
   if (!key) return
@@ -154,7 +167,7 @@ export function openingCatalogOwner(session) {
 }
 
 function fullProfile(cwd) {
-  if (process.env.DSH_AGY_PREWARM === 'passive') {
+  if (prewarmMode() === 'passive') {
     const s = opening?.session ?? live?.session
     if (!s || !s.skipPermissions || s.cwd !== cwd || s.agent || s.directories.length ||
         s.disposing || s.needsLogin || s.authHint || s.prefs?.read().mode !== 'full-access') return

@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { spawnSync } from 'node:child_process'
 import { backend } from '../backend.js'
-import { borrowCatalog, catalogLease, discardWarm } from '../prewarm.js'
+import { borrowCatalog, catalogLease, discardWarm, liveKey, prewarmMode } from '../prewarm.js'
 
 function setup(t, extra = {}) {
   const cwd = mkdtempSync(join(tmpdir(), 'agy-handoff-'))
@@ -467,4 +467,27 @@ test('downgrade during directory discovery cannot start a stale full-access work
   }
   await assert.rejects(open({ kind: 'resume', sessionId: s.id }, { cwd, ...host }), /权限设置/)
   assert.equal(calls().filter(c => c.method === 'initialize').length, 1)
+})
+
+test('passive marker only affects the matching profile and respects explicit overrides', t => {
+  const { cwd } = setup(t, { DSH_HOME: '' })
+  delete process.env.DSH_AGY_PREWARM
+  delete process.env.DSH_AGY_LIVE_CATALOG
+  const profile = join(cwd, '.dsh/profiles/dsh-tui')
+  mkdirSync(join(profile, 'node_modules'), { recursive: true })
+  writeFileSync(join(profile, '.antigravity-passive'), '')
+  assert.equal(prewarmMode(), undefined)
+  symlinkSync(fileURLToPath(new URL('..', import.meta.url)), join(profile, 'node_modules/dsh-tui-antigravity'), 'junction')
+  assert.equal(prewarmMode(), 'passive')
+  assert.ok(liveKey(cwd))
+  process.env.DSH_HOME = join(cwd, 'other')
+  assert.equal(prewarmMode(), undefined)
+  process.env.DSH_HOME = join(cwd, '.dsh')
+  process.env.DSH_AGY_PREWARM = '0'
+  assert.equal(prewarmMode(), '0')
+  assert.equal(liveKey(cwd), undefined)
+  delete process.env.DSH_AGY_PREWARM
+  process.env.DSH_AGY_LIVE_CATALOG = '0'
+  assert.equal(prewarmMode(), undefined)
+  assert.equal(liveKey(cwd), undefined)
 })

@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import { connect, executable, normalizeWorkspaceCwd } from './connection.js'
-import { borrowCatalog, catalogLease, liveKey, openingCatalogOwner, sessionKey, takeWarm } from './prewarm.js'
+import { borrowCatalog, catalogLease, liveKey, openingCatalogOwner, prewarmMode, sessionKey, takeWarm } from './prewarm.js'
 import { createPrefs } from './prefs.js'
 import { chooseWorkspace } from './workspace-choice.js'
 import { isHiddenSideSession } from './side-query.js'
@@ -147,7 +147,7 @@ async function resume(target, dir, prefs, routeKey) {
       throw Error('目标工作区或账号已变化，请重新打开会话。')
     }
     const warm = claimCatalog(session)
-    if (!warm && !target.cwd && process.env.DSH_AGY_PREWARM === 'passive') {
+    if (!warm && !target.cwd && prewarmMode() === 'passive') {
       const route = await locateWorkspace(target.sessionId, spawnDir, prefs)
       if (session.skipPermissions !== (prefs.read().mode === 'full-access')) {
         throw Error('权限设置已变化，请重新打开会话。')

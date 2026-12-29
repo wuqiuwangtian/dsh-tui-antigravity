@@ -8,6 +8,8 @@
 
 ## 安装
 
+本地开发版 0.3.3 支持 dst 0.22.2，包含跨工作区定位和可选的被动连接复用。下方 npm 和 GitHub 安装示例仍指向已发布的 0.3.2，它的两项 UI 补丁最高支持 0.22.1。
+
 > **升级 DSH 0.4 前先备份**　停止共用同一 `DSH_HOME` 的进程，备份 `storages/workspace.json` 和 `storages/schedule.json`。DSH 0.4 首次启动会单向迁移到 v3，DSH 0.3 无法读取。暂时不能一起升级时可以保留 0.3.0-rc.5。仅更新本插件无需迁移数据。详见 [dst 0.22.0 发布说明](https://github.com/ccch1mneyyy/dsh-TUI/releases/tag/v0.22.0)。
 
 v0.3.2 在 WSL、dsh-tui 0.22.1、dsh 0.4.0-rc.1 和 agy 1.6.4 上验收。先确保当前终端能运行 `dsh-tui`、`dsh`、`pnpm` 和 `agy acp --help`。Node.js 版本遵循 dsh-tui 的要求。首次使用 dsh-tui，请先单独启动一次，完成宿主初始化后退出。
@@ -39,10 +41,12 @@ dsh plugin --profile dsh-tui add https://github.com/wuqiuwangtian/dsh-tui-antigr
 | 启动命令 | 行为 |
 |---|---|
 | `DSH_AGY_PREWARM=1 dsh-tui --backend antigravity` | 复用已有的目录查询连接。完全权限会话仍走独立连接。 |
-| `DSH_AGY_PREWARM=passive DSH_AGY_LIVE_CATALOG=1 dsh-tui --backend antigravity` | 试用分支专用。复用宿主已经发起的目录查询，支持同一配置下的完全权限。跨目录恢复可借空闲会话查询目标位置。详见[实测与限制](docs/idle-catalog.md)。 |
+| `DSH_AGY_PREWARM=passive DSH_AGY_LIVE_CATALOG=1 dsh-tui --backend antigravity` | 0.3.3 起可用。复用宿主已经发起的目录查询，支持同一配置下的完全权限。跨目录恢复可借空闲会话查询目标位置。详见[实测与限制](docs/idle-catalog.md)。 |
 | `DSH_AGY_PREWARM=active dsh-tui --backend antigravity` | 额外尝试提前查一次目录，让随后直接执行的 `/new`、`/resume` 有机会使用准备好的进程。支持完全权限。 |
 
-试用分支的 passive 模式不会主动补充备用进程。前台明确以完全权限启动或已在该模式下空闲时，同目录的查询进程也可能带有 `--dangerously-skip-permissions`。权限与配置不匹配时无法接管该进程。
+passive 模式不会主动补充备用进程。前台明确以完全权限启动或已在该模式下空闲时，同目录的查询进程也可能带有 `--dangerously-skip-permissions`。权限与配置不匹配时无法接管该进程。
+
+如需仅为当前 DSH 配置持续开启 passive 和空闲会话查询，可在其 `profiles/dsh-tui` 下创建空文件 `.antigravity-passive`，删除后重启即可关闭。该配置只对本目录安装的插件生效。显式设置任一实验环境变量会优先按环境变量组合运行。临时禁用可执行 `DSH_AGY_PREWARM=0 dst`。
 
 主动模式在会话打开或切换权限后约 1 秒检查是否空闲。符合条件时启动一次后台查询，不发送模型消息。若当前会话和保存的偏好均为完全权限，备用进程同样带有 `--dangerously-skip-permissions`，只允许相同配置目录的完全权限会话接管。开启预热不会替用户选择完全权限。
 
@@ -90,11 +94,11 @@ sh "$plugin_dir/ui/brand.sh"
 dsh-tui --backend antigravity
 ```
 
-v0.3.2 的 UI 补丁支持 dsh-tui 0.20.2、0.21.1、0.21.2、0.21.3、0.21.4、0.22.0 和 0.22.1。npm 0.1.1 的启动页仅支持 0.20.2。其他版本可先使用默认界面。宿主升级或重装后可用 `/agx repair` 恢复已登记的补丁。
+开发版 0.3.3 的 UI 补丁支持 dsh-tui 0.20.2、0.21.1、0.21.2、0.21.3、0.21.4、0.22.0、0.22.1 和 0.22.2。npm 0.1.1 的启动页仅支持 0.20.2。其他版本可先使用默认界面。宿主升级或重装后可用 `/agx repair` 恢复已登记的补丁。
 
 ## 内核快捷切换与会话删除指引
 
-快捷命令补丁支持 dsh-tui 0.20.2、0.21.1、0.21.2、0.21.3、0.21.4、0.22.0 和 0.22.1。安装 v0.3.2 后，可单独启用这两项交互（独立于启动页配色）。在 WSL 中运行以下命令，然后重新打开 dsh-tui。
+快捷命令补丁支持 dsh-tui 0.20.2、0.21.1、0.21.2、0.21.3、0.21.4、0.22.0、0.22.1 和 0.22.2。安装对应版本后，可单独启用这两项交互（独立于启动页配色）。在 WSL 中运行以下命令，然后重新打开 dsh-tui。
 
 ```sh
 sh "${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui/node_modules/dsh-tui-antigravity/ui/kernel-shortcuts.sh"
@@ -102,7 +106,7 @@ sh "${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui/node_modules/dsh-tui-antigravity/ui
 
 在启动页或聊天框输入 `/ant`，选中 `/antigravity` 后按 Tab 补全、回车切换。也可直接输入 `/Antigravity`。在 Antigravity+ 中，`/agx` 打开功能面板。在 `/resume` 的会话列表中选中一条对话并按 Ctrl+D，可查看官方 agy 的删除步骤。撤销宿主补丁时，给上面的脚本加 `remove` 参数。
 
-在 0.21.1、0.21.2、0.21.3、0.21.4、0.22.0 和 0.22.1 上，两个脚本会先在临时副本中撤销已识别的补丁并核对原始文件。如果版本或文件内容不匹配，脚本会在写入前停止。可先通过 `/kernel` 或 `dsh-tui --backend antigravity` 使用后端。请保留其他本地修改，避免手动绕过校验。
+在 0.21.1、0.21.2、0.21.3、0.21.4、0.22.0、0.22.1 和 0.22.2 上，两个脚本会先在临时副本中撤销已识别的补丁并核对原始文件。如果版本或文件内容不匹配，脚本会在写入前停止。可先通过 `/kernel` 或 `dsh-tui --backend antigravity` 使用后端。请保留其他本地修改，避免手动绕过校验。
 
 ## 卸载
 
@@ -128,6 +132,7 @@ dsh plugin --profile dsh-tui remove dsh-tui-antigravity
 
 | 组件 | 已验证版本 | 验证范围 |
 | --- | --- | --- |
+| dsh-tui 与可选补丁 | 0.22.2 | 开发版 0.3.3，WSL、dsh 0.4.0-rc.2、agy 1.6.5，验证品牌、快捷切换、删除提示、撤销与恢复 |
 | dsh-tui 与可选补丁 | 0.22.1 | WSL、dsh 0.4.0-rc.1，模拟账号切换、启动页、快捷切换、删除指引、预热和补丁撤销 |
 | dsh-tui 与可选补丁 | 0.22.0 | WSL、dsh 0.4.0-rc.1、agy 1.6.4，登录入口、配额、双内核切换、删除指引和两项补丁撤销 |
 | dsh-tui 与可选补丁 | 0.21.4 | WSL、dsh 0.3.0-rc.5、agy 1.6.4，双内核共存、补全、删除指引、启动页和撤销 |

@@ -1,10 +1,10 @@
 # 空闲对话连接复用实验
 
-实验分支 `perf/idle-catalog`，默认关闭。仅在安装了实验代码的隔离 profile 中运行 `DSH_AGY_LIVE_CATALOG=1 dsh-tui --backend antigravity`。已发布的 0.3.2 不包含此开关。实验无需开启 `DSH_AGY_PREWARM`。
+0.3.3 起可选，默认关闭。运行 `DSH_AGY_LIVE_CATALOG=1 dsh-tui --backend antigravity`。已发布的 0.3.2 不包含此开关。实验无需开启 `DSH_AGY_PREWARM`。
 
 ## 第三阶段 · 被动复用和跨工作区恢复
 
-独立入口 `dst-agx` 同时启用 `DSH_AGY_PREWARM=passive` 和 `DSH_AGY_LIVE_CATALOG=1`。以下新增行为限于试用分支。仅开启后一个开关仍是第二阶段行为。
+独立入口 `dst-agx` 同时启用 `DSH_AGY_PREWARM=passive` 和 `DSH_AGY_LIVE_CATALOG=1`。日常 dst 也可以在对应 DSH profile 里创建 `.antigravity-passive`，重启后生效。仅开启后一个开关仍是第二阶段行为。
 
 - 宿主在启动时可能并行发起新会话和列表查询。保留一个完成查询、尚未打开过会话的进程，最后一次独立查询完成后 15 秒释放。匹配的恢复或新建只能接管一次。借用已有对话查询列表不会延长备用进程寿命，也不会额外启动预热进程。
 - 已明确启动完全权限会话时，同目录的查询进程可以带有 `--dangerously-skip-permissions`。只读到偏好文件不足以启用该权限。接管还要求当前会话空闲、凭据和工作区配置匹配、同一配置目录仍选择完全权限。凭据变化后的隔离查询进程不能接管会话。
