@@ -22,6 +22,10 @@ function stamp(path) {
 function contextKey(cwd, profile) {
   const mode = process.env.DSH_AGY_PREWARM
   if (mode !== 'active' && (mode !== '1' || profile)) return
+  return fingerprint(cwd, profile)
+}
+
+function fingerprint(cwd, profile) {
   try {
     const config = join(homedir(), '.gemini/antigravity-cli')
     const credentials = stamp(join(config, 'antigravity-oauth-token'))
@@ -37,6 +41,62 @@ function contextKey(cwd, profile) {
       binary, stamp(binary), process.env,
     ])).digest('hex')
   } catch { return undefined }
+}
+
+// A live connection is owned by the conversation, never by the warm pool.
+const liveKeys = new WeakMap()
+const querying = new WeakSet()
+let live
+
+export function liveKey(cwd) {
+  if (process.env.DSH_AGY_LIVE_CATALOG === '1') return fingerprint(cwd)
+}
+
+export function rememberConnection(rpc, key) {
+  if (key) liveKeys.set(rpc, key)
+  return rpc
+}
+
+export function trackSession(session) {
+  live = liveKeys.has(session.rpc) ? session : undefined
+}
+
+export function borrowCatalog(cwd) {
+  const s = live
+  const rpc = s?.rpc
+  const key = liveKeys.get(rpc)
+  if (!key || s.cwd !== cwd || querying.has(rpc) ||
+      !rpc.hello.agentCapabilities?.sessionCapabilities?.list) return
+  const current = () => live === s && s.rpc === rpc && rpc.alive() && key === liveKey(cwd) &&
+    !s.disposing && !s.needsLogin && !s.authHint && !s.skipPermissions && !s.agent &&
+    !s.directories.length && !s.localAction && s.currentMode() !== 'plan'
+  const idle = () => !s.sideSinks.size && !s.active && !s.quotaRequest && !s.cancelling && s.status === 'idle'
+  if (!current() || !idle()) return
+  querying.add(rpc)
+  let pending
+  return {
+    current,
+    async request(method, params) {
+      if (method !== 'session/list' || !idle() || !current()) throw Error('Catalog connection changed')
+      // Never pass a setup timeout to the live RPC: it closes the transport.
+      // A late response must settle before another list can borrow this RPC.
+      pending = rpc.request(method, params)
+      let timer
+      try {
+        const timeout = new Promise((_, reject) => {
+          timer = setTimeout(() => reject(Error('Live catalog timeout')), 1500)
+        })
+        const page = await Promise.race([pending, timeout])
+        if (!Array.isArray(page?.sessions)) throw Error('Invalid live catalog')
+        return page
+      } finally { clearTimeout(timer) }
+    },
+    release() {
+      const done = () => querying.delete(rpc)
+      if (pending) pending.then(done, done)
+      else done()
+    },
+  }
 }
 
 function detach() {
@@ -89,6 +149,7 @@ export function sessionKey(s) {
 export function catalogLease(cwd) {
   const profile = fullProfile(cwd)
   const key = contextKey(cwd, profile)
+  const original = liveKey(cwd)
   const ticket = ++generation
   const previous = takeWarm(key)
   const handlers = previous?.handlers ?? (key ? { elicit: () => ({ action: 'cancel' }) } : {})
@@ -99,6 +160,7 @@ export function catalogLease(cwd) {
         void rpc.close()
         return
       }
+      rememberConnection(rpc, original)
       const timer = setTimeout(discardWarm, lifetime).unref()
       idle = { rpc, handlers, key, timer, expires: performance.now() + lifetime }
       process.once('beforeExit', discardWarm)
@@ -110,6 +172,7 @@ export function catalogLease(cwd) {
 // A single speculative request per successful open. Foreground work always
 // wins, even if the child is still negotiating its ACP connection.
 export function prepareNext(session) {
+  trackSession(session)
   if (process.env.DSH_AGY_PREWARM !== 'active') return
   discardWarm()
   const key = contextKey(session.cwd)
@@ -126,6 +189,7 @@ export function prepareNext(session) {
 }
 
 export function retireSession(session) {
+  if (live === session) live = undefined
   if (active?.session !== session) return
   active = undefined
   discardWarm()

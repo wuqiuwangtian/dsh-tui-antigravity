@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { connect, executable, normalizeWorkspaceCwd } from './connection.js'
-import { catalogLease, sessionKey, takeWarm } from './prewarm.js'
+import { borrowCatalog, catalogLease, sessionKey, takeWarm } from './prewarm.js'
 import { createPrefs } from './prefs.js'
 import { chooseWorkspace } from './workspace-choice.js'
 import { isHiddenSideSession } from './side-query.js'
@@ -70,18 +70,39 @@ async function findSession(rpc, id, cwd) {
   }
 }
 
+async function collectCatalog(rpc, filter, onPartial, current) {
+  const rows = []
+  for await (const page of catalogPages(rpc, filter)) {
+    if (current && !current()) throw Error('Catalog connection changed')
+    for (const item of page) rows.push(summary(item))
+    onPartial?.([...rows])
+  }
+  if (current && !current()) throw Error('Catalog connection changed')
+  return rows
+}
+
 async function list(scope = {}, onPartial) {
   const requested = resolve(scope.cwd ?? process.cwd())
   const spawnCwd = isDirectory(requested) ? requested : process.cwd()
+  const filter = scope.allProjects ? undefined : requested
+  const borrowed = spawnCwd === requested && borrowCatalog(requested)
+  if (borrowed) {
+    let published = false
+    try {
+      return await collectCatalog(borrowed, filter, onPartial && (rows => {
+        published = true
+        onPartial(rows)
+      }), borrowed.current)
+    } catch (error) {
+      // Never mix partial results or replay a throwing consumer callback.
+      if (published) throw error
+    } finally { borrowed.release() }
+  }
   const lease = catalogLease(spawnCwd)
   const rpc = lease.rpc ?? await connect(spawnCwd, lease.handlers, [], undefined, { skipPermissions: lease.skipPermissions })
   let completed = false
   try {
-    const rows = []
-    for await (const page of catalogPages(rpc, scope.allProjects ? undefined : requested)) {
-      for (const item of page) rows.push(summary(item))
-      onPartial?.([...rows])
-    }
+    const rows = await collectCatalog(rpc, filter, onPartial)
     completed = true
     return rows
   } finally {

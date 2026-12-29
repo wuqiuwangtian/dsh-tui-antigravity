@@ -15,7 +15,7 @@ import { formatDiffText, isNewFileDiff, toToolFileDiff } from './diff.js'
 import { localTranscriptImage, markdownImages, transcriptImage } from './images.js'
 import { Panels } from './panels.js'
 import { parseAcpQuota, readReport, reports } from './reports.js'
-import { discardWarm, prepareNext, retireSession } from './prewarm.js'
+import { discardWarm, prepareNext, retireSession, liveKey, rememberConnection, trackSession } from './prewarm.js'
 import { createSideQuery } from './side-query.js'
 import { googleLogin } from './login.js'
 import { connect, normalizeWorkspaceCwd } from './connection.js'
@@ -176,7 +176,9 @@ export class Session {
   }
 
   connectAgent(directories = this.directories, receive = u => this.update(u), skipPermissions = this.skipPermissions) {
+    const key = liveKey(this.cwd)
     return connect(this.cwd, this.agentHandlers(receive), directories, this.agent, { skipPermissions })
+      .then(rpc => rememberConnection(rpc, key))
   }
 
   agentHandlers(receive = u => this.update(u)) {
@@ -278,6 +280,7 @@ export class Session {
       this.update(catalog ?? { sessionUpdate: 'available_commands_update', availableCommands: [] })
       this.directories = directories
       this.watchConnection(next)
+      trackSession(this)
       await old?.close()
     } catch (error) {
       await next.close()

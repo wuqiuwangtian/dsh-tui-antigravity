@@ -26,6 +26,7 @@ with tempfile.TemporaryDirectory() as home:
     trace = Path(home) / "calls.jsonl"
     active = env.get("DSH_AGY_PREWARM") == "active"
     prewarm = active or env.get("DSH_AGY_PREWARM") == "1"
+    live = not prewarm and env.get("DSH_AGY_LIVE_CATALOG") == "1"
     if active:
         prefs = Path(home) / ".dsh-tui/backends/antigravity/prefs.json"
         prefs.parent.mkdir(parents=True)
@@ -33,7 +34,7 @@ with tempfile.TemporaryDirectory() as home:
         env["AGY_FIXTURE_CONFIG"] = json.dumps([
             {"id": "mode", "currentValue": "default", "options": [{"value": "default", "name": "Default"}]}
         ])
-    if prewarm:
+    if prewarm or live:
         token = Path(home) / ".gemini/antigravity-cli/antigravity-oauth-token"
         token.parent.mkdir(parents=True)
         token.write_text("fixture")
@@ -49,7 +50,7 @@ with tempfile.TemporaryDirectory() as home:
         env.pop(key, None)
     ch = pexpect.spawn(
         "dsh-tui",
-        ["--backend", "codex"],
+        ["--backend", "antigravity" if live else "codex"],
         cwd=home,
         env=env,
         dimensions=(40, 130),
@@ -94,23 +95,31 @@ with tempfile.TemporaryDirectory() as home:
 
     try:
         wait("Say something")
-        send("/ant")
-        wait("Switch to the Antigravity")
-        send("\t")
-        wait("/antigravity")
-        send("\r")
-        wait("Kernel · Antigravity")
-        print("PASS installed Codex launchpad completion and switch", flush=True)
-        send("/codex")
-        wait("Switch to the Codex kernel")
-        send("\r")
-        wait("Kernel · Codex")
-        print("PASS reverse switch", flush=True)
-        start = len(read_calls())
-        send("/Antigravity")
-        send("\r")
-        wait("Kernel · Antigravity")
-        print("PASS mixed-case forward switch", flush=True)
+        if live:
+            start = len(read_calls())
+            send("hello")
+            send("\r")
+            prompt = wait_call("session/prompt", start)
+            wait("OK")
+            start = len(read_calls())
+        else:
+            send("/ant")
+            wait("Switch to the Antigravity")
+            send("\t")
+            wait("/antigravity")
+            send("\r")
+            wait("Kernel · Antigravity")
+            print("PASS installed Codex launchpad completion and switch", flush=True)
+            send("/codex")
+            wait("Switch to the Codex kernel")
+            send("\r")
+            wait("Kernel · Codex")
+            print("PASS reverse switch", flush=True)
+            start = len(read_calls())
+            send("/Antigravity")
+            send("\r")
+            wait("Kernel · Antigravity")
+            print("PASS mixed-case forward switch", flush=True)
         if active:
             probe = wait_call("session/list", start, full=True)
             start = len(read_calls())
@@ -128,6 +137,10 @@ with tempfile.TemporaryDirectory() as home:
         wait("/resume, select")
         print("PASS native delete guide", flush=True)
         assert "Delete session" not in "\n".join(screen.display)
+        if live:
+            listings = [c for c in read_calls()[start:] if c["method"] == "session/list"]
+            assert listings and all(c["pid"] == prompt["pid"] for c in listings), read_calls()
+            print("PASS idle chat serves /resume", flush=True)
         if prewarm:
             send("\r")
             load = wait_call("session/load", 0)

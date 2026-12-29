@@ -63,7 +63,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   switch (method) {
     case 'initialize': send({ id, result: {
       protocolVersion: 1,
-      agentCapabilities: process.env.AGY_FIXTURE_NO_FORK ? {} : { sessionCapabilities: { fork: {}, close: {} } },
+      agentCapabilities: process.env.AGY_FIXTURE_NO_FORK ? {} : { sessionCapabilities: { fork: {}, close: {}, list: {} } },
       authMethods: [],
     } }); break
     case 'session/list':

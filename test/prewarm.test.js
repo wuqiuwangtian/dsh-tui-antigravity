@@ -198,3 +198,107 @@ test('active prepares one unprivileged child for ordinary direct create', async 
   assert.equal(calls().at(-1).pid, probe.pid)
   assert.ok(calls().every(c => !c.skipPermissions))
 })
+
+const liveEnv = { DSH_AGY_LIVE_CATALOG: '1', DSH_AGY_PREWARM: '0' }
+
+test('idle catalog reuses only a matching conversation and never hands it off', async t => {
+  const { cwd, config, calls, open } = setup(t, liveEnv)
+  const s = await open()
+  const pid = calls()[0].pid
+  const [row] = await backend.catalog.list({ cwd })
+  assert.equal(row.id, s.id)
+  assert.equal(calls().at(-1).pid, pid)
+  await backend.catalog.list({ cwd: config })
+  assert.notEqual(calls().at(-1).pid, pid)
+  await backend.catalog.list({ cwd, allProjects: true })
+  assert.equal(calls().at(-1).pid, pid)
+  writeFileSync(join(config, 'settings.json'), '{}')
+  await backend.catalog.list({ cwd })
+  assert.notEqual(calls().at(-1).pid, pid)
+  await s.dispose()
+  await backend.catalog.list({ cwd })
+  assert.notEqual(calls().at(-1).pid, pid)
+})
+
+test('idle catalog discards a response after account change before publishing', async t => {
+  const { cwd, token, open } = setup(t, liveEnv)
+  const s = await open()
+  const request = s.rpc.request
+  s.rpc.request = async (...args) => {
+    const result = await request(...args)
+    writeFileSync(token, 'B')
+    return result
+  }
+  const partial = []
+  const rows = await backend.catalog.list({ cwd }, page => partial.push(page[0].id))
+  assert.deepEqual(partial, ['fixture-account-B'])
+  assert.equal(rows[0].id, 'fixture-account-B')
+})
+
+test('live timeout never closes a chat or accepts another loan until the delayed reply', async t => {
+  const { cwd, open, calls } = setup(t, liveEnv)
+  const s = await open()
+  const pid = calls()[0].pid
+  const request = s.rpc.request
+  let resolve, attempts = 0
+  s.rpc.request = (method, ...args) => {
+    if (method !== 'session/list') return request(method, ...args)
+    attempts++
+    return new Promise(done => { resolve = done })
+  }
+  const listing = backend.catalog.list({ cwd })
+  const done = new Promise(finish => s.subscribe(batch => {
+    for (const event of batch) if (event.type === 'turn.end') finish(event.reason.kind)
+  }))
+  assert.ok((await s.submit({ text: 'ok', clientMessageId: 'concurrent' }, 'turn')).accepted)
+  assert.equal(await done, 'completed')
+  assert.equal((await listing)[0].id, s.id)
+  assert.notEqual(calls().at(-1).pid, pid)
+  assert.equal((await backend.catalog.list({ cwd }))[0].id, s.id)
+  assert.equal(attempts, 1)
+  resolve({ sessions: [] })
+  await delay(0)
+  s.rpc.request = request
+  await backend.catalog.list({ cwd })
+  assert.equal(calls().at(-1).pid, pid)
+  assert.ok(s.rpc.alive())
+})
+
+test('idle catalog skips active turns and does not retry consumer errors', async t => {
+  const { cwd, calls, open } = setup(t, liveEnv)
+  const s = await open()
+  const pid = calls()[0].pid
+  await assert.rejects(backend.catalog.list({ cwd }, () => { throw Error('callback failed') }), /callback failed/)
+  assert.equal(calls().filter(c => c.method === 'session/list').length, 1)
+  assert.ok((await s.submit({ text: 'wait', clientMessageId: 'busy' }, 'turn')).accepted)
+  await backend.catalog.list({ cwd })
+  assert.notEqual(calls().findLast(c => c.method === 'session/list').pid, pid)
+})
+
+test('idle catalog does not borrow elevated, plan or unsupported sessions', async t => {
+  const { cwd, host, calls, open } = activeSetup(t, liveEnv)
+  const s = await open(undefined, host)
+  const original = calls().find(c => c.method === 'session/new')
+  assert.ok(original.skipPermissions)
+  await backend.catalog.list({ cwd })
+  assert.notEqual(calls().at(-1).pid, original.pid)
+  await s.capabilities.modes.set('default')
+  await s.capabilities.modes.set('plan')
+  const plan = calls().findLast(c => c.method === 'session/load')
+  await backend.catalog.list({ cwd })
+  assert.notEqual(calls().at(-1).pid, plan.pid)
+  await s.capabilities.modes.set('default')
+  delete s.rpc.hello.agentCapabilities.sessionCapabilities.list
+  await backend.catalog.list({ cwd })
+  assert.notEqual(calls().at(-1).pid, plan.pid)
+})
+
+test('a live catalog page may finish during a foreground turn without opening another process', async t => {
+  const { cwd, calls, open } = setup(t, liveEnv)
+  const s = await open()
+  const listing = backend.catalog.list({ cwd })
+  assert.ok((await s.submit({ text: 'wait', clientMessageId: 'after-list' }, 'turn')).accepted)
+  assert.equal((await listing)[0].id, s.id)
+  assert.equal(calls().filter(c => c.method === 'initialize').length, 1)
+  assert.equal(s.status, 'running')
+})
