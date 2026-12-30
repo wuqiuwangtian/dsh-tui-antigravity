@@ -8,21 +8,21 @@
 
 ## 安装
 
-本地开发版 0.3.3 支持 dst 0.22.2，包含跨工作区定位和可选的被动连接复用。下方 npm 和 GitHub 安装示例仍指向已发布的 0.3.2，它的两项 UI 补丁最高支持 0.22.1。
+v0.3.3 支持 dst 0.22.2，改进跨工作区会话定位。被动连接复用默认关闭。
 
 > **升级 DSH 0.4 前先备份**　停止共用同一 `DSH_HOME` 的进程，备份 `storages/workspace.json` 和 `storages/schedule.json`。DSH 0.4 首次启动会单向迁移到 v3，DSH 0.3 无法读取。暂时不能一起升级时可以保留 0.3.0-rc.5。仅更新本插件无需迁移数据。详见 [dst 0.22.0 发布说明](https://github.com/ccch1mneyyy/dsh-TUI/releases/tag/v0.22.0)。
 
-v0.3.2 在 WSL、dsh-tui 0.22.1、dsh 0.4.0-rc.1 和 agy 1.6.4 上验收。先确保当前终端能运行 `dsh-tui`、`dsh`、`pnpm` 和 `agy acp --help`。Node.js 版本遵循 dsh-tui 的要求。首次使用 dsh-tui，请先单独启动一次，完成宿主初始化后退出。
+v0.3.3 在 WSL、dsh-tui 0.22.2、dsh 0.4.0-rc.2 和 agy 1.6.5 上验收。先确保当前终端能运行 `dsh-tui`、`dsh`、`pnpm` 和 `agy acp --help`。Node.js 版本遵循 dsh-tui 的要求。首次使用 dsh-tui，请先单独启动一次，完成宿主初始化后退出。
 
 ```sh
-dsh plugin --profile dsh-tui add dsh-tui-antigravity@0.3.2
+dsh plugin --profile dsh-tui add dsh-tui-antigravity@0.3.3
 dsh-tui --backend antigravity
 ```
 
-建议指定版本号，避免新版本发布后 pnpm 暂时选中旧版。若 npm 下载节点返回 404，也可以从 [GitHub Release](https://github.com/wuqiuwangtian/dsh-tui-antigravity/releases/tag/v0.3.2) 安装同一份包。
+建议指定版本号，避免新版本发布后 pnpm 暂时选中旧版。若 npm 下载节点返回 404，也可以从 [GitHub Release](https://github.com/wuqiuwangtian/dsh-tui-antigravity/releases/tag/v0.3.3) 安装同一份包。
 
 ```sh
-dsh plugin --profile dsh-tui add https://github.com/wuqiuwangtian/dsh-tui-antigravity/releases/download/v0.3.2/dsh-tui-antigravity-0.3.2.tgz
+dsh plugin --profile dsh-tui add https://github.com/wuqiuwangtian/dsh-tui-antigravity/releases/download/v0.3.3/dsh-tui-antigravity-0.3.3.tgz
 ```
 
 已登录 agy 的用户可以直接发送第一句话，随后输入 `/usage` 检查配额。首次登录时输入 `/login`，按提示完成 Google 授权，回到 TUI 输入 `/new`。浏览器未弹出时，登录页提供打开和复制链接入口。后续也可从启动页或 `/kernel` 选择 Antigravity+。
@@ -56,7 +56,7 @@ passive 模式不会主动补充备用进程。前台明确以完全权限启动
 
 ## 诊断与管理 UI 补丁
 
-从 v0.2.0 起，可运行 `npx dsh-tui-antigravity@0.3.2 doctor` 检查环境。也可直接使用已安装插件中的工具，避免重复下载。
+从 v0.2.0 起，可运行 `npx dsh-tui-antigravity@0.3.3 doctor` 检查环境。也可直接使用已安装插件中的工具，避免重复下载。
 
 ```sh
 tool="${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui/node_modules/dsh-tui-antigravity/cli.mjs"
@@ -94,7 +94,7 @@ sh "$plugin_dir/ui/brand.sh"
 dsh-tui --backend antigravity
 ```
 
-开发版 0.3.3 的 UI 补丁支持 dsh-tui 0.20.2、0.21.1、0.21.2、0.21.3、0.21.4、0.22.0、0.22.1 和 0.22.2。npm 0.1.1 的启动页仅支持 0.20.2。其他版本可先使用默认界面。宿主升级或重装后可用 `/agx repair` 恢复已登记的补丁。
+v0.3.3 的 UI 补丁支持 dsh-tui 0.20.2、0.21.1、0.21.2、0.21.3、0.21.4、0.22.0、0.22.1 和 0.22.2。npm 0.1.1 的启动页仅支持 0.20.2。其他版本可先使用默认界面。宿主升级或重装后可用 `/agx repair` 恢复已登记的补丁。
 
 ## 内核快捷切换与会话删除指引
 
@@ -132,7 +132,7 @@ dsh plugin --profile dsh-tui remove dsh-tui-antigravity
 
 | 组件 | 已验证版本 | 验证范围 |
 | --- | --- | --- |
-| dsh-tui 与可选补丁 | 0.22.2 | 开发版 0.3.3，WSL、dsh 0.4.0-rc.2、agy 1.6.5，验证品牌、快捷切换、删除提示、撤销与恢复 |
+| dsh-tui 与可选补丁 | 0.22.2 | v0.3.3，WSL、dsh 0.4.0-rc.2、agy 1.6.5，验证品牌、快捷切换、删除提示、撤销与恢复 |
 | dsh-tui 与可选补丁 | 0.22.1 | WSL、dsh 0.4.0-rc.1，模拟账号切换、启动页、快捷切换、删除指引、预热和补丁撤销 |
 | dsh-tui 与可选补丁 | 0.22.0 | WSL、dsh 0.4.0-rc.1、agy 1.6.4，登录入口、配额、双内核切换、删除指引和两项补丁撤销 |
 | dsh-tui 与可选补丁 | 0.21.4 | WSL、dsh 0.3.0-rc.5、agy 1.6.4，双内核共存、补全、删除指引、启动页和撤销 |
