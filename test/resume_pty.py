@@ -112,8 +112,11 @@ def run(root, profile, mode, scenario, full, targets):
             launched, permission = next((t,v) for t,p,m,v in log if p == pid and m == 'start')
             if permission != ('full' if full else 'ordinary'):
                 raise RuntimeError('Permission mismatch')
-            loaded = next(t for t,p,m,_ in log if p == pid and m == 'session/load=')
-            load = next(t for t,p,m,_ in log if p == pid and m == 'session/load')
+            # A retained worker can replay the same session repeatedly.
+            load = next(t for t,p,m,v in log if t >= enter and p == pid and m == 'session/load' and v == target)
+            loaded = next(t for t,p,m,_ in log if t >= load and p == pid and m == 'session/load=')
+            if loaded > echo:
+                raise RuntimeError('History shown before the load completed; measure readiness separately')
             row = dict(mode=mode, scenario=scenario, full=full, n=index, target=target,
                        cross=folder != previous, navigation=enter-visible,
                        since_start=enter-start, first=first-submit, visible=visible-submit,
